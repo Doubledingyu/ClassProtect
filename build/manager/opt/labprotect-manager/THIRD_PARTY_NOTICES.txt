@@ -19,6 +19,11 @@ licenses/ 文件夹；日常也可在管理端「设置」页点「查看开源�
    （GPL-2.0 WITH Linux-syscall-note），仅使用常量与接口定义，不包含内核代码。
 3. X11 指针操作通过系统库 libX11/libXtst（MIT/X11 风格许可）及外部工具 xdotool 等实现，
    相关系统库和外部工具未随本软件分发。
+4. 桌面集成规范：EWMH（Extended Window Manager Hints，freedesktop.org）用于窗口枚举/最大化；
+   D-Bus / systemd-logind（org.freedesktop.login1 等）用于会话与电源相关调用。仅按公开接口调用，
+   不包含相关项目源代码。
+5. Windows 端调用 Win32 系统 API（user32/gdi32/kernel32/winreg，经 Python ctypes：SendInput、
+   BitBlt 等）与 Win32 系统库；不复制、不分发任何系统二进制。
 
 ====================================================================
 二、随包分发的第三方组件（内置运行时，位于 vendor/ 目录）
@@ -68,6 +73,14 @@ ImageMagick（ImageMagick License，Apache-2.0 加附加声明）、
 ffmpeg（LGPL-2.1+，以系统实际构建选项为准）、
 libX11/libXtst/libwayland-client（系统库）。
 以上工具仅在系统存在时由本软件调用，许可证与版权归各自项目所有。
+（补充：gnome-screenshot（GPL-2.0+）、xinput（MIT/X11 风格，X.Org）、
+systemctl / loginctl / dbus-send 等系统命令也在存在时按需调用；缺失时相关兜底能力自动降级。）
+
+四之二、Windows 教学一体机客户端（windows_client/，不随本软件安装包分发，由用户环境提供）
+Python 3（3.8+，PSF License Agreement）、tkinter / Tcl/Tk（Tcl/Tk License，随 Python 发行版）、
+Pillow（HPND License，由安装脚本 pip install pillow 获取，可离线 whl 安装）、
+winget（MIT，Windows 包管理器，系统自带或应用商店安装）、PowerShell（Windows 自带）、
+Win32 API（见第一部分第 5 条）。
 
 ====================================================================
 五、获取对应源代码与联系方式
@@ -78,4 +91,7 @@ libX11/libXtst/libwayland-client（系统库）。
 本软件以 GPL-3.0 开源发布。完整对应源代码（自研代码、构建脚本与文档）随发行版
 提供的源码包一并分发，或可按书面要求通过以上方式向开发者索取；第三方组件（Python、
 PyQt5、requests 等）的源代码请从各项目官方发布渠道获取。
+
+附：完整的开源说明与引用清单（逐项版本、用途、参考协议与系统接口、外部工具）见源码仓库
+根目录 OPEN_SOURCE.md：https://github.com/Doubledingyu/LabProtect/blob/main/OPEN_SOURCE.md
 如对第三方组件许可有疑问，请查阅对应项目官方发布的许可证文本，或联系开发者。

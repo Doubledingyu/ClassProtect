@@ -33,6 +33,16 @@
 - **键鼠同步（教师端 → 学生机）仍存在问题**：目前不能保证在所有机型/桌面环境下生效，可能出现学生机收不到键鼠事件、同步不生效或行为异常。该功能暂按“实验性”使用——**课堂使用前请先在目标机型上实测**；需要稳定接管学生机时，优先用“远程控制”或“屏幕广播”。
 - 远程控制/其它功能的问题以 GitHub Issues 记录为准：<https://github.com/Doubledingyu/LabProtect/issues>
 
+## 用到了哪些开源组件、引用了哪些
+
+- **随包分发的第三方组件（银河麒麟端 `vendor/`）**：Python 3.8（PSF License Agreement）、PyQt5 5.15.4 / sip（GPL-3.0 或商业许可，Riverbank Computing；动态链接系统 Qt5，未随包复制）、requests 2.22.0（Apache-2.0）、urllib3 1.25.8（MIT）、certifi 2019.11.28（MPL-2.0）、chardet 3.0.4（LGPL-2.1）、idna 2.8（BSD-3-Clause）、six 1.14.0（MIT）、pkg_resources（MIT）、Noto Sans CJK（SIL OFL 1.1）、Droid Sans Fallback（Apache-2.0）、Qt 中文翻译 `qt_zh_CN.qm`（LGPL-3.0 / GPL-3.0）。
+- **Windows 一体机客户端（不随本软件包分发，由用户环境提供）**：Python 3.8+（PSF License Agreement）、tkinter / Tcl/Tk（Tcl/Tk License，随 Python）、Pillow（HPND License，安装脚本 `pip install pillow` 获取）、winget（MIT，Windows 包管理器）、PowerShell（Windows 自带）、Win32 API（经 `ctypes` 调用：`SendInput`、`BitBlt` 等）。
+- **参考的开放协议 / 系统接口（只按公开定义调用，未复制其源码）**：KDE KWayland `org_kde_kwin_fake_input`（LGPL-2.1-or-later，Copyright 2015 Martin Gräßlin）、Linux 输入子系统 UAPI（GPL-2.0 WITH Linux-syscall-note，evdev 事件结构 / `EVIOCGRAB`）、libX11 + libXtst（XTEST，MIT/X11 风格）、libwayland-client（MIT）、EWMH（freedesktop.org）、D-Bus / systemd-logind 接口。
+- **外部可选工具（不随本软件包分发，系统存在时调用、缺失时功能降级）**：xdotool（BSD-3-Clause）、wmctrl（GPL-2.0+）、scrot（GPL-2.0+）、ImageMagick（ImageMagick License）、gnome-screenshot（GPL-2.0+）、xinput、systemctl / loginctl / dbus-send 等系统命令。
+- **仅构建 / 自检使用（不随发行物分发）**：bash、dpkg-deb、tar、zip/unzip、系统 python3 与系统 PyQt5（`tools/verify_*.py`）。
+
+逐项版本、用途、位置与许可说明见仓库根目录 **[OPEN_SOURCE.md](OPEN_SOURCE.md)**；随包给终端用户的声明为 `THIRD_PARTY_NOTICES.txt`，许可证全文见 `licenses/`。
+
 ## 开源许可
 
 - 本软件整体以 **GNU General Public License version 3（GPL-3.0-only）** 开源发布，版权归开发者 **吴丁丁** 所有；许可证全文见 [LICENSE](LICENSE)。
