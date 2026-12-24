@@ -6,7 +6,7 @@
 
 ## 下载与发布
 
-- 安装包与源码压缩包见 GitHub Releases：<https://github.com/Doubledingyu/labPritect/releases>
+- 安装包与源码压缩包见 GitHub Releases：<https://github.com/Doubledingyu/LabProtect/releases>
 - 本仓库为源码仓库：不含 `dist/` 下的构建产物，也不含 `build/**/vendor/` 内置的 Python/PyQt5 运行库（体积较大的二进制运行时不在仓库内）。安装包请直接下载 Releases 中的资产：
   - `labprotect-manager_<版本>_arm64.deb`（教师机管理端）
   - `labprotect-client_<版本>_arm64.deb`（学生机客户端，银河麒麟 V10 arm64）
