@@ -1,0 +1,27 @@
+#!/bin/sh
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 统一 Python 启动器：优先用包内自带运行时，缺失时回退系统 Python。
+#
+# 管理端同样自带 CPython + PyQt5，避免"教师机上没装 python3-pyqt5 就开不了界面"。
+#
+# 用法: labprotect-py <脚本> [参数...]
+
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+PKG=$(dirname "$SELF")
+V="$PKG/vendor"
+
+if [ -x "$V/bin/python3.8" ] && [ -d "$V/lib/python3.8" ]; then
+    PYTHONHOME="$V" \
+    PYTHONPATH="$V/lib/python3.8/site-packages${PYTHONPATH:+:$PYTHONPATH}" \
+    exec "$V/bin/python3.8" "$@"
+fi
+
+for c in python3.8 python3; do
+    if command -v "$c" >/dev/null 2>&1; then
+        exec "$c" "$@"
+    fi
+done
+
+echo "找不到可用的 Python 解释器（自带运行时与系统 Python 都不存在）" >&2
+exit 127

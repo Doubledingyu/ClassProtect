@@ -1,0 +1,73 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 安装前互斥检查：学生端客户端与管理端（教师机）不能装在同一台机器上。
+#
+# 控制文件里已经写了 Conflicts: labprotect-manager（dpkg/apt 层面互斥），
+# 这里再做一次运行时检查并给出中文提示，避免只看到 dpkg 的英文冲突报错。
+# 判断依据（两种）：
+#   1) dpkg 状态里 labprotect-manager 仍是已安装 → 必须先卸载；
+#   2) dpkg 已无记录但 /opt/labprotect-manager/manager.py 还在（卸载残留）→ 清理残留目录。
+# 只认主程序文件 manager.py，不能只看 /opt/labprotect-manager 目录（卸载残留的空目录
+# 不应再拦安装）。
+# 注意：只做「检查 + 退出」，绝不在这里调用 apt/dpkg 卸载对方——preinst 在
+# dpkg 锁内执行，锁内再去调 dpkg/apt 会互相等待把安装卡死。
+set -u
+
+case "${1:-install}" in
+  install|upgrade) ;;
+  *) exit 0 ;;
+esac
+
+R="${LABPROTECT_ROOT:-}"
+OTHER_PKG="labprotect-manager"
+OTHER_NAME="管理端（教师机）"
+
+dpkg_has_other() {
+  if [ -n "$R" ]; then
+    if command -v dpkg-query >/dev/null 2>&1 && [ -d "${R}/var/lib/dpkg" ]; then
+      timeout 5 dpkg-query --admindir="${R}/var/lib/dpkg" -W -f='${Status}' "$OTHER_PKG" 2>/dev/null \
+        | grep -q "install ok installed" && return 0
+    fi
+    return 1
+  fi
+  if command -v dpkg-query >/dev/null 2>&1; then
+    timeout 5 dpkg-query -W -f='${Status}' "$OTHER_PKG" 2>/dev/null \
+      | grep -q "install ok installed" && return 0
+  fi
+  return 1
+}
+
+residue_other() {
+  [ -f "${R}/opt/labprotect-manager/manager.py" ]
+}
+
+if dpkg_has_other; then
+  cat >&2 <<MSG
+============================================================
+错误：本机已经安装了${OTHER_NAME}（${OTHER_PKG}）。
+
+机房还原的「管理端」只能装在教师机，「学生端客户端」只能装在
+学生机，两者互斥，不能安装在同一台机器上。
+
+请先卸载${OTHER_NAME}，再安装学生端客户端：
+    sudo apt remove ${OTHER_PKG}
+  （或：sudo dpkg -r ${OTHER_PKG}）
+若卸载时提示受保护，请执行： sudo labprotect-manager-uninstall
+（按提示输入管理端管理员密码）
+============================================================
+MSG
+  exit 1
+fi
+
+if residue_other; then
+  # dpkg 已无管理端记录但还残留程序文件（旧版卸载不彻底等）：自动挪到备份目录，
+  # 不再 exit 1 把双击安装挡死（麒麟安装器只会显示成“软件包验证失败，拒绝安装”）。
+  BK="${R}/var/backups/labprotect-residue-manager-$(date +%Y%m%d%H%M%S)"
+  mkdir -p "$BK" 2>/dev/null || true
+  mv "${R}/opt/labprotect-manager" "$BK/" 2>/dev/null \
+    || rm -rf "${R}/opt/labprotect-manager" 2>/dev/null || true
+  echo "提示：已把残留的管理端程序目录备份到 $BK" >&2
+fi
+
+exit 0

@@ -1,0 +1,12 @@
+Package: labprotect-client
+Version: 1.0.7
+Architecture: arm64
+Maintainer: Lab Protect <admin@school.local>
+Installed-Size: 84128
+Depends: python3, rsync
+Recommends: python3-pyqt5, scrot, fonts-noto-cjk, xdotool, xinput, imagemagick
+Conflicts: labprotect-manager
+Section: misc
+Priority: optional
+Description: 机房还原客户端（学生机，银河麒麟 ARM64/x86_64 通用）
+ 机房系统还原与教学管控系统客户端，支持还原、锁屏、广播、资产、批量运维等功能。

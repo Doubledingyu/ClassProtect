@@ -1,0 +1,36 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 机房还原客户端自检工具（从云电脑老版本合并，适配 3.1 通用包）
+echo "== 机房还原客户端自检 =="
+echo
+echo "-- 服务状态 --"
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl status labprotect-agent --no-pager -l 2>/dev/null | head -12 || echo "无法读取服务状态"
+  systemctl is-enabled labprotect-agent 2>/dev/null || true
+else
+  echo "当前系统无 systemd"
+fi
+echo
+echo "-- 配置文件 /etc/labprotect.conf --"
+cat /etc/labprotect.conf 2>/dev/null || echo "不可读或不存在（需 root）"
+echo
+echo "-- 管理密码校验文件 --"
+ls -l /var/.labprotect/auth 2>/dev/null || echo "不存在"
+echo
+echo "-- 还原状态 --"
+cat /var/.labprotect/state.json 2>/dev/null || echo "未初始化"
+echo
+echo "-- 还原点 --"
+ls -lh /var/.labprotect/baselines 2>/dev/null || echo "无还原点"
+echo
+echo "-- 客户端文件 --"
+ls -l /opt/labprotect/agent.py /opt/labprotect/protect.py 2>/dev/null || echo "未安装到 /opt/labprotect"
+echo
+echo "-- 连通性 --"
+server=$(python3 -c 'import json;print(json.load(open("/etc/labprotect.conf")).get("server",""))' 2>/dev/null)
+if [ -n "$server" ]; then
+  curl -s -m 3 "$server/api/health" 2>/dev/null && echo || echo "管理端不可达：$server"
+else
+  echo "未配置管理端地址"
+fi

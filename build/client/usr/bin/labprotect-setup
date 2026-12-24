@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+"""机房还原客户端配置工具（入口）。
+
+真正的实现在 /opt/labprotect/labprotect-setup，这里只做转发。
+
+历史问题：/usr/bin 下曾放着一份"完整旧副本"，长期没跟着更新，没有 --auto 分支，
+导致配置向导调用 `labprotect-setup --auto --room 机房1` 时，旧副本把三个参数
+当成"地址 功能室 密码"三个位置参数，配置被写成 server=http://--auto /
+room=--room / secret=--server，客户端永远连不上管理端。
+
+注意这里必须用 Python 实现（而不是 bash 的 exec）：
+配置向导是用 `python3 /usr/bin/labprotect-setup ...` 这种方式调用的，
+换成 shell 脚本会直接 SyntaxError。
+"""
+import os
+import sys
+
+TARGET = os.environ.get("LABPROTECT_SETUP_REAL",
+                       "/opt/labprotect/labprotect-setup")
+
+
+def main():
+    if not os.path.isfile(TARGET):
+        sys.stderr.write("找不到配置程序：%s\n请重新安装客户端包。\n" % TARGET)
+        return 127
+    # 让被转发的脚本以为自己是被直接执行的
+    sys.path.insert(0, "/opt/labprotect")
+    sys.argv[0] = TARGET
+    import runpy
+    runpy.run_path(TARGET, run_name="__main__")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,81 @@
+机房还原管理系统（LabProtect）
+第三方开源组件与许可声明
+开发者：吴丁丁    电话/微信：13080232879（微信同号）    邮箱：491261694@qq.com
+
+本文件列出随本软件分发的第三方组件、其许可证及版权信息。各许可证全文位于同目录
+licenses/ 文件夹；日常也可在管理端「设置」页点「查看开源组件与许可声明」查看本文件。
+本软件版权归开发者吴丁丁所有，联系方式见第五部分。
+
+====================================================================
+一、软件来源说明
+本软件（agent/、manager/ 等目录下的业务代码、界面、脚本与文档）为自研代码，
+未从其他开源项目复制源代码。开发过程中参考或使用的公开接口/协议如下：
+
+1. Wayland 输入注入协议 org_kde_kwin_fake_input：来自 KDE KWayland 项目
+   （Copyright 2015 Martin Gräßlin，LGPL-2.1-or-later，KDE e.V. 代理条款）。
+   本软件的 wlinput.py 仅依据该公开协议定义用 Python ctypes 独立实现客户端调用，
+   不包含 KWayland 源代码。
+2. Linux 输入子系统（evdev）事件结构与 ioctl 常量：来自 Linux 内核 UAPI 头文件定义
+   （GPL-2.0 WITH Linux-syscall-note），仅使用常量与接口定义，不包含内核代码。
+3. X11 指针操作通过系统库 libX11/libXtst（MIT/X11 风格许可）及外部工具 xdotool 等实现，
+   相关系统库和外部工具未随本软件分发。
+
+====================================================================
+二、随包分发的第三方组件（内置运行时，位于 vendor/ 目录）
+
+组件                  版本            许可证                  版权/说明
+--------------------  --------------  ----------------------  ------------------------------------------
+Python 运行时         3.8              PSF License Agreement   Copyright (c) Python Software Foundation
+PyQt5                 5.15.4          GPL-3.0（或商业许可）    Copyright (c) Riverbank Computing Limited
+sip（PyQt5 附带）     随 PyQt5        GPL-3.0（或商业许可）    Copyright (c) Riverbank Computing Limited
+requests              2.22.0          Apache-2.0              Copyright (c) Kenneth Reitz 及贡献者
+urllib3               1.25.8          MIT                     Copyright (c) Andrey Petrov 及贡献者
+certifi               2019.11.28      MPL-2.0                 Copyright (c) Certifi contributors
+chardet               3.0.4           LGPL-2.1                Copyright (c) Mark Pilgrim / Ian Cordasco
+idna                  2.8             BSD-3-Clause            Copyright (c) Kim Davies 及贡献者
+six                   1.14.0          MIT                     Copyright (c) Benjamin Peterson
+pkg_resources         随 setuptools   MIT                     Copyright (c) Python Packaging Authority
+Noto Sans CJK         随包字体        SIL OFL 1.1             Copyright (c) Adobe / Google
+Droid Sans Fallback   随包字体        Apache-2.0              Copyright (c) Google Inc.
+Qt 中文翻译           随包            LGPL-3.0 / GPL-3.0      Copyright (c) The Qt Company Ltd.
+（translations/qt_zh_CN.qm）
+
+说明：
+- PyQt5 的 .so 模块动态链接系统提供的 Qt5 共享库（libQt5Core/QtGui/QtWidgets 等，未随包
+  复制）；Qt5 本身采用 LGPL-3.0 / GPL-3.0（或商业许可）。
+- 许可证全文见 licenses/ 目录：
+  Python-3.8-LICENSE.txt（Python 及内置模块完整许可）
+  GPL-3.0.txt、LGPL-2.1.txt、LGPL-3.0.txt、Apache-2.0.txt、MPL-2.0.txt、
+  BSD-3-Clause.txt、MIT.txt、OFL-1.1.txt
+
+====================================================================
+三、本软件的开源许可与 PyQt5 兼容性
+本软件整体以 GPL-3.0 开源发布（版权归开发者吴丁丁所有）：根目录 LICENSE 顶部为
+版权与联系方式、下附 GPL-3.0 全文，licenses/GPL-3.0.txt 为纯许可证全文。
+PyQt5 由 Riverbank Computing 以 GPL-3.0 或商业许可双授权提供；本软件整体按
+GPL-3.0 发布，与随包 PyQt5 的 GPL-3.0 许可要求相容。
+分发本软件或其修改版时，请遵守 GPL-3.0：附带 LICENSE 与本协议、保留版权与许可
+声明、标明修改内容与日期、以 GPL-3.0 向接收者提供完整对应源代码，且不附加额外
+限制。完整对应源代码见随发行版提供的源码包，或向开发者吴丁丁索取（联系方式见第五部分）。
+若未来希望改为闭源/专有方式发布本软件，则需另行向 Riverbank Computing 购买
+PyQt5 商业许可，或改用 LGPL-3.0 许可的 Qt 官方绑定 PySide2/PySide6。
+本文件仅为开源组件归属与许可信息汇总，不构成法律意见。
+
+====================================================================
+四、外部可选工具（不随本软件分发，由系统或用户另行安装）
+xdotool（BSD-3-Clause）、wmctrl（GPL-2.0+）、scrot（GPL-2.0+）、
+ImageMagick（ImageMagick License，Apache-2.0 加附加声明）、
+ffmpeg（LGPL-2.1+，以系统实际构建选项为准）、
+libX11/libXtst/libwayland-client（系统库）。
+以上工具仅在系统存在时由本软件调用，许可证与版权归各自项目所有。
+
+====================================================================
+五、获取对应源代码与联系方式
+开发者：吴丁丁
+联系电话 / 微信：13080232879（微信同号）
+电子邮箱：491261694@qq.com
+
+本软件以 GPL-3.0 开源发布。完整对应源代码（自研代码、构建脚本与文档）随发行版
+提供的源码包一并分发，或可按书面要求通过以上方式向开发者索取；第三方组件（Python、
+PyQt5、requests 等）的源代码请从各项目官方发布渠道获取。
+如对第三方组件许可有疑问，请查阅对应项目官方发布的许可证文本，或联系开发者。

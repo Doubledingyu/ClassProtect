@@ -1,0 +1,43 @@
+# 机房还原管理系统（LabProtect）
+
+当前正式版本：**1.0.7**（版本号自 3.1.128 起重置为 1.0.0 正式版本线，延续此前 3.1.x 全部功能；1.0.1 修复学生端悬浮栏更新后点击无反应；1.0.2 修复学生机远程控制后鼠标左键卡住点不动/键盘不能用，并重做 Windows 教学一体机客户端、去掉冻结/还原功能；1.0.3 修复教师端「关闭软件」误关学生机桌面会话组件（ukuismserver / 任务栏 cpis-panel-service / panel-daemon / panel-remote）导致点关机、注销、重启无反应；1.0.4 修复监控视图点“广播本机屏幕”时同功能室未勾选的学生也收到广播，改为只向勾选的学生机广播（按 token 定向放行）；1.0.5 优化监控视图画面墙勾选操作：单击卡片只选这一台（再点取消）、Ctrl+单击加选/减选、Shift+单击连选、点空白取消全部勾选（不再全选）、空白拖动框选（Ctrl 追加）、小方框与全选/全不选/反选按钮保留；1.0.6 修复主窗口收起到顶部悬浮条后点悬浮条命令（文件分发/文件收集/键鼠同步等）又把主界面弹出来的问题，收起后只执行命令/弹独立小窗口，不再弹主窗口；1.0.7 修复键鼠同步窗口的“同步目标”不跟随全选/改选（仍按打开窗口时的旧勾选），改为实时跟随当前勾选、点开始前再刷新；安装包文件名为 `机房还原管理端_1.0.7_双击安装.deb`、`机房还原客户端_1.0.7_双击安装.deb`、`机房还原软件_1.0.7_一键安装包.run`，Windows 端为 `dist/Windows一体机客户端/` 文件夹）。
+
+银河麒麟 V10 机房还原与教学管理系统：教师机管理端（Python + PyQt5）、学生机客户端（Python + PyQt5 + systemd 服务）、Windows 教学一体机辅助端，以及一键安装包与构建脚本。
+
+## 开源许可
+
+- 本软件整体以 **GNU General Public License version 3（GPL-3.0-only）** 开源发布，版权归开发者 **吴丁丁** 所有；许可证全文见 [LICENSE](LICENSE)。
+- 您可以按 GPL-3.0 自由使用、复制、修改、合并、发布和分发本软件（包括商业性分发和收费服务）。**对外分发时必须**：附带 GPL-3.0 全文与协议、保留原有版权与许可声明、标明修改内容与日期、以 GPL-3.0 向接收者提供完整对应源代码，且不得附加额外限制。仅在内部使用或修改而不对外分发时无需公开修改。
+- 《软件使用许可及免责协议（GPL-3.0 开源版）》全文见 `manager/manager.py` 中的 `DISCLAIMER_TEXT`，也可在管理端“设置 → 查看《软件使用许可及免责协议》”查看。
+- 随包第三方开源组件（Python 3.8、PyQt5 5.15.4、requests、urllib3、certifi、chardet、idna、six、pkg_resources、Noto Sans CJK / Droid Sans Fallback 字体、Qt 中文翻译等）分别适用各自许可证：清单/版权/合规说明见 `THIRD_PARTY_NOTICES.txt`（源码仓库中位于 `manager/THIRD_PARTY_NOTICES.txt`，构建时同步到安装包根目录与源码包顶层），许可证全文见 `licenses/`（源码仓库中位于 `manager/licenses/`）。
+
+## 作者与联系方式
+
+- 开发者：吴丁丁
+- 电话 / 微信：13080232879（微信同号）
+- 邮箱：491261694@qq.com
+
+问题反馈、缺陷报告、修改建议及对应源代码获取均可通过以上方式联系。
+
+## 目录结构
+
+- `agent/`：学生端核心源码（`agent.py`、`protect.py`、`dirtywatch.py`、`x11pointer.py` 等）
+- `manager/`：管理端核心源码（`manager.py`、`server.py`、`inputcapd.py`、`reset_password.py`、`common/` 等）、`THIRD_PARTY_NOTICES.txt` 与 `licenses/`
+- `windows_client/`：Windows 教学一体机客户端源码（`agent_win.py`、`wininput.py`、`winbroadcast.py`、`winui.py`、`setup_gui.py` 等，重做版，不含冻结/还原功能；`tools/make_windows_client.py` 输出到 `dist/Windows一体机客户端/`）
+- `installer/`：一键安装包（`.run`）安装脚本
+- `tools/`：自检与验证脚本（`verify_*.py` 等）
+- `build/client/`、`build/manager/`：两端 deb 打包树（`vendor/` 为随包内置的 Python/PyQt5 运行时）
+- `build.sh`：构建、打包与自检入口（`./build.sh all` 生成两端 deb 与一键安装包）
+
+## 代码来源说明
+
+业务代码（`agent/`、`manager/`、`shell` 脚本、界面与文档）为自研代码，未从其他开源项目复制源代码。开发中参考的公开协议/接口：`org_kde_kwin_fake_input` Wayland 协议（KDE KWayland，LGPL-2.1-or-later，Copyright 2015 Martin Gräßlin，`wlinput.py` 仅按协议定义独立实现，不包含其源码）、Linux 输入子系统 UAPI 常量与结构定义（GPL-2.0 WITH Linux-syscall-note）。`xdotool`、`wmctrl`、`scrot`、ImageMagick、ffmpeg 等为系统外部工具，不随本软件分发。
+
+## 构建与自检
+
+```bash
+./build.sh all      # 同步源码 → 语法检查 → 打包两端 deb 与一键安装包 → 自检
+./build.sh verify   # 只跑自检（可用 LABPROTECT_SKIP_FULLCHECK=1 LABPROTECT_SKIP_E2E=1 跳过耗时项）
+```
+
+构建依赖：bash、dpkg-deb、python3；界面自检需系统 PyQt5（无显示环境可用 `QT_QPA_PLATFORM=offscreen`）。

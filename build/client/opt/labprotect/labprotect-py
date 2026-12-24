@@ -1,0 +1,32 @@
+#!/bin/sh
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 统一 Python 启动器：优先用包内自带运行时，缺失时回退系统 Python。
+#
+# 为什么需要它：包内已经带了 CPython + PyQt5（/opt/<pkg>/vendor），
+# 只要用这个启动器，无论目标机器有没有装 python3-pyqt5 都能跑起来。
+# 所有入口（systemd 服务、桌面图标、命令行工具）都必须经过这里，
+# 否则又会出现"图形界面能开、后台服务起不来"这类环境不一致问题。
+#
+# 用法: labprotect-py <脚本> [参数...]
+
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+PKG=$(dirname "$SELF")
+V="$PKG/vendor"
+
+if [ -x "$V/bin/python3.8" ] && [ -d "$V/lib/python3.8" ]; then
+    # 自带运行时：PYTHONHOME 指向 vendor，PYTHONPATH 补 site-packages
+    PYTHONHOME="$V" \
+    PYTHONPATH="$V/lib/python3.8/site-packages${PYTHONPATH:+:$PYTHONPATH}" \
+    exec "$V/bin/python3.8" "$@"
+fi
+
+# 回退：系统 Python。优先 python3.8（与 PyQt5 的 sip 扩展 ABI 匹配）
+for c in python3.8 python3; do
+    if command -v "$c" >/dev/null 2>&1; then
+        exec "$c" "$@"
+    fi
+done
+
+echo "找不到可用的 Python 解释器（自带运行时与系统 Python 都不存在）" >&2
+exit 127

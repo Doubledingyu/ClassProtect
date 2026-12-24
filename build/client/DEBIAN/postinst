@@ -1,0 +1,347 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+set -e
+mkdir -p /opt/labshare /var/.labprotect /run/labprotect
+chmod 700 /var/.labprotect
+chmod 755 /run/labprotect
+chmod +x /usr/bin/labprotect-setup /usr/bin/labprotect-doctor /usr/bin/labprotect-netfix 2>/dev/null || true
+
+# 开机还原钩子
+cat > /opt/labprotect/__boot.py <<'BOOTEOF'
+import sys; sys.path.insert(0, "/opt/labprotect")
+from protect import boot_restore
+boot_restore()
+BOOTEOF
+
+# 首次安装写默认配置（占位），已存在则不覆盖
+if [ ! -f /etc/labprotect.conf ]; then
+  echo '{"server": "http://192.168.1.10:8600", "room": "未分组", "secret": "", "exclude": []}' > /etc/labprotect.conf
+  chmod 600 /etc/labprotect.conf
+fi
+# 额外排除目录（不备份、不还原、不追踪）：大型虚拟机磁盘（.vdi/.qcow2，几十 GB）等
+# 建议写在这里，否则还原点副本会把根分区撑满（现场 No space left on device）。
+if [ ! -f /etc/labprotect.exclude ]; then
+  cat > /etc/labprotect.exclude <<'EXEOF'
+# 机房还原不备份/不还原/不追踪的目录（每行一个，相对系统根 /）
+# 例：/data/.ecoengine/vm
+EXEOF
+  chmod 644 /etc/labprotect.exclude
+fi
+if [ ! -f /var/.labprotect/auth ]; then
+  python3 -c "import hashlib;s=b'labprotect2026';print('pbkdf2$120000$'+s.hex()+'$'+hashlib.pbkdf2_hmac('sha256',b'admin123',s,120000).hex(),end='')" > /var/.labprotect/auth
+  chmod 600 /var/.labprotect/auth
+fi
+
+# systemd 服务
+cat > /etc/systemd/system/labprotect-agent.service <<'AGEOF'
+[Unit]
+Description=Lab Protect Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 用包内启动器：优先自带运行时，系统缺 PyQt5/requests 也能起
+ExecStart=/opt/labprotect/labprotect-py /opt/labprotect/agent.py
+Restart=always
+RestartSec=5
+# systemd 系统服务的环境是干净的，没有图形会话变量；不设 DISPLAY 的话
+# 客户端截屏会全部失败，管理端表现为"这台机器在线但一直暂无画面"。
+# 客户端启动时还会自动探测 X socket 与 Xauthority，这里先给个默认值兜底。
+Environment=DISPLAY=:0
+
+[Install]
+WantedBy=multi-user.target
+AGEOF
+
+cat > /etc/systemd/system/labprotect-boot.service <<'BEOF'
+[Unit]
+Description=Lab Protect Boot Restore (Deep-Freeze style)
+DefaultDependencies=no
+After=local-fs.target
+Before=systemd-tmpfiles-setup.service
+ConditionPathExists=/var/.labprotect/state.json
+
+[Service]
+Type=oneshot
+ExecStart=/opt/labprotect/labprotect-py /opt/labprotect/__boot.py
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=sysinit.target
+BEOF
+
+# 关机/重启时把系统还原回基线（并写下一次性跳过标记）：
+# 下一步开机的 labprotect-boot 看到标记就不再整盘 rsync → 开机速度和未冻结一样。
+#
+# ⚠ 不能用 /usr/lib/systemd/system-shutdown/ 里的钩子：systemd 执行那里时
+# 根分区已经只读/卸载，rsync 写不进去、标记也写不上，下次开机只能整盘还原
+# （3.1.72 现场表现就是“冻结后开机还是慢”）。改用 shutdown.target 冲突停止的
+# oneshot 服务：开机只执行 /bin/true（零耗时），关机时在 root 仍可写、文件系统
+# 仍挂载时由 ExecStop 执行还原。
+cat > /opt/labprotect/__shutdown.py <<'SHUTEOF'
+import sys
+sys.path.insert(0, "/opt/labprotect")
+# 正常关机/重启：先告知管理端“已关机”（只有真正关机才显示离线；休眠不算）
+try:
+    from agent import notify_offline
+    notify_offline()
+except Exception as e:
+    print("[labprotect] notify offline error:", e)
+try:
+    from protect import shutdown_restore
+    ok, msg = shutdown_restore()
+    print("[labprotect] shutdown restore:", ok, msg)
+except Exception as e:
+    print("[labprotect] shutdown restore error:", e)
+SHUTEOF
+
+# 休眠/挂起钩子：systemd 在系统挂起前后自动调用（$1=pre/post $2=suspend/hibernate）。
+# pre 时开启 USB 键鼠唤醒 + 网卡 WoL，并告诉管理端“休眠中”（不算离线）；
+# post 时立即上报恢复在线。没有这个钩子时，学生机一休眠管理端就显示离线，
+# 鼠标也唤不醒，只能点远程开机。
+cat > /opt/labprotect/__sleep.py <<'SLEEPEOF'
+import sys
+sys.path.insert(0, "/opt/labprotect")
+try:
+    from agent import notify_power_event
+    ok, msg = notify_power_event(sys.argv[1] if len(sys.argv) > 1 else "",
+                                 sys.argv[2] if len(sys.argv) > 2 else "suspend")
+    print("[labprotect] power event:", ok, msg)
+except Exception as e:
+    print("[labprotect] power event error:", e)
+SLEEPEOF
+mkdir -p /usr/lib/systemd/system-sleep
+cat > /usr/lib/systemd/system-sleep/labprotect-sleep <<'SLEEPSHEOF'
+#!/bin/sh
+# 机房还原：系统挂起/休眠前后通知管理端并开启鼠标/键盘/网络唤醒（不阻塞休眠）
+mkdir -p /run/labprotect 2>/dev/null || true
+case "$1" in
+  pre)
+    /opt/labprotect/labprotect-py /opt/labprotect/__sleep.py pre "${2:-suspend}" >/dev/null 2>&1 || true
+    ;;
+  post)
+    /opt/labprotect/labprotect-py /opt/labprotect/__sleep.py post "${2:-suspend}" >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0
+SLEEPSHEOF
+chmod 755 /usr/lib/systemd/system-sleep/labprotect-sleep
+
+cat > /etc/systemd/system/labprotect-freeze.service <<'FZEOF'
+[Unit]
+Description=Lab Protect Freeze Restore Before Shutdown
+DefaultDependencies=no
+After=local-fs.target
+# 开机排在桌面/多用户目标前（只跑 /bin/true 零耗时）；按启动逆序停止，
+# 关机时就会等桌面/用户服务都停了再执行 ExecStop 还原，尽量少出现
+# “应用关机时又写了配置、刚落盘的还原没覆盖到”的情况。
+Before=shutdown.target multi-user.target graphical.target display-manager.service systemd-user-sessions.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/opt/labprotect/labprotect-py /opt/labprotect/__shutdown.py
+TimeoutStopSec=1800
+
+[Install]
+WantedBy=sysinit.target
+FZEOF
+
+# 首次冻结后台建立初始还原点的入口（秒级冻结：先重启，整机复制交给它）
+cat > /opt/labprotect/__initbase.py <<'IBEOF'
+import sys
+sys.path.insert(0, "/opt/labprotect")
+try:
+    from protect import baseline_job_worker
+    baseline_job_worker(print)
+except Exception as e:
+    print("[labprotect] initbase error:", e)
+IBEOF
+
+# 脏文件追踪守护（inotify）：冻结/还原只处理变化文件（秒级），不再全盘扫描。
+# 事件溢出/异常退出时 protect.py 会自动回退全盘 rsync（慢但正确）。
+cat > /etc/systemd/system/labprotect-dirty.service <<'DWEOF'
+[Unit]
+Description=Lab Protect Dirty File Watcher (inotify)
+DefaultDependencies=no
+After=local-fs.target labprotect-boot.service
+Before=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/opt/labprotect/labprotect-py /opt/labprotect/dirtywatch.py
+Restart=on-failure
+RestartSec=3
+Nice=-5
+
+[Install]
+WantedBy=sysinit.target
+DWEOF
+
+# 后台建立初始还原点（按需由 systemctl --no-block start 启动，不随开机自动跑）
+cat > /etc/systemd/system/labprotect-initbase.service <<'IBSEOF'
+[Unit]
+Description=Lab Protect Initial Baseline Builder (low priority)
+DefaultDependencies=no
+After=local-fs.target labprotect-boot.service
+Before=multi-user.target graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/labprotect/labprotect-py /opt/labprotect/__initbase.py
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=0
+IBSEOF
+
+# inotify 监听上限：受保护目录有 2~5 万个，默认值可能不够（不够会退化成全盘兜底）
+if [ -d /etc/sysctl.d ]; then
+  cat > /etc/sysctl.d/99-labprotect-inotify.conf <<'SYSEOF'
+fs.inotify.max_user_watches = 524288
+fs.inotify.max_queued_events = 262144
+SYSEOF
+  sysctl -q -p /etc/sysctl.d/99-labprotect-inotify.conf >/dev/null 2>&1 || true
+fi
+
+# 清掉 3.1.72 装过的错误关机钩子（那时根分区已只读，还原会静默失败）
+rm -f /usr/lib/systemd/system-shutdown/labprotect-restore 2>/dev/null || true
+
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable labprotect-boot.service >/dev/null 2>&1 || true
+systemctl enable labprotect-freeze.service >/dev/null 2>&1 || true
+systemctl enable labprotect-dirty.service >/dev/null 2>&1 || true
+systemctl enable labprotect-agent.service >/dev/null 2>&1 || true
+
+# 升级后立即让新代码生效：旧版悬浮栏/广播接收窗等辅助进程是独立会话拉起的，
+# 停 agent 时不会跟着退出；如果只 systemctl start（已在运行时是空操作）或
+# 不结束它们，新 agent 会认为悬浮栏“已在运行”，继续跑旧界面 —— 现场表现
+# 就是“装了新包却像没更新，悬浮条还是不能左右拖”。
+timeout 8 systemctl stop labprotect-agent.service >/dev/null 2>&1 || true
+for _pat in '/opt/labprotect/studentbar\.py' '/opt/labprotect/syncbar\.py' '/opt/labprotect/viewer\.py' \
+            '/opt/labprotect/dirtywatch\.py' '/opt/labprotect/__initbase\.py'; do
+  pkill -f "$_pat" >/dev/null 2>&1 || true
+done
+# 脏文件守护换成新代码并重新开始监听（旧进程的事件记录格式可能不兼容）
+timeout 8 systemctl restart labprotect-dirty.service >/dev/null 2>&1 || true
+systemctl start labprotect-agent.service >/dev/null 2>&1 || true
+
+# 图形化配置入口：学生机双击桌面图标即可完成配置，不需要命令
+cat > /usr/share/applications/labprotect-client-setup.desktop <<'SETUPEOF'
+[Desktop Entry]
+Type=Application
+Name=机房还原客户端配置
+Comment=图形化设置管理端地址、机房名称和管理员密码
+Exec=/opt/labprotect/gui-start.sh setup
+Path=/opt/labprotect
+Icon=labprotect
+Terminal=false
+StartupNotify=true
+StartupWMClass=labprotect-client-setup
+Categories=System;
+SETUPEOF
+chmod 644 /usr/share/applications/labprotect-client-setup.desktop 2>/dev/null || true
+
+cat > /usr/share/applications/labprotect-check.desktop <<'CHKEOF'
+[Desktop Entry]
+Type=Application
+Name=机房还原客户端自检
+Comment=查看服务状态、配置、还原点与管理端连通性
+Exec=/opt/labprotect/gui-start.sh check
+Path=/opt/labprotect
+Icon=labprotect
+Terminal=false
+StartupNotify=true
+StartupWMClass=labprotect-check
+Categories=System;
+CHKEOF
+chmod 644 /usr/share/applications/labprotect-check.desktop 2>/dev/null || true
+chmod 755 /opt/labprotect/gui-start.sh 2>/dev/null || true
+
+# ---- 图标：装进 hicolor 主题，桌面/任务栏/窗口按尺寸自动取合适的 ----
+if [ -d /opt/labprotect/assets/icons ]; then
+  for s in 16 22 24 32 48 64 128 256; do
+    src="/opt/labprotect/assets/icons/labprotect-$s.png"
+    [ -f "$src" ] || continue
+    dst="/usr/share/icons/hicolor/${s}x${s}/apps"
+    mkdir -p "$dst" 2>/dev/null || true
+    cp -f "$src" "$dst/labprotect.png" 2>/dev/null || true
+  done
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+
+# ---- 离线帮助：菜单直接打开本包自己的帮助文件 ----
+# 以前客户端和管理端都往 /usr/share/labprotect/help 拷、都写
+# /usr/share/applications/labprotect-help.desktop。教师机双装时，卸载客户端
+# 要么删掉管理端的帮助入口，要么留下失效的菜单项（现场「卸载不干净」）。
+# 现在各用各的：客户端 = labprotect-client-help.desktop + /opt 下的原文件。
+if [ -f /opt/labprotect/assets/help/index.html ]; then
+  cat > /usr/share/applications/labprotect-client-help.desktop <<'HELPEOF'
+[Desktop Entry]
+Type=Application
+Name=机房还原客户端 使用手册
+Comment=本机离线帮助（断网可查）
+Exec=xdg-open /opt/labprotect/assets/help/index.html
+Icon=labprotect
+Terminal=false
+Categories=System;Documentation;
+HELPEOF
+  chmod 644 /usr/share/applications/labprotect-client-help.desktop 2>/dev/null || true
+fi
+
+# 老版本（<=3.1.33）在纯学生机上写过共享版使用手册入口；只有本机没有管理端
+# 时才清掉它，避免把教师机管理端的使用手册一起删掉。
+if [ ! -d /opt/labprotect-manager ]; then
+  rm -f /usr/share/applications/labprotect-help.desktop 2>/dev/null || true
+  rm -rf /usr/share/labprotect/help /usr/share/labprotect/samples 2>/dev/null || true
+  rmdir /usr/share/labprotect 2>/dev/null || true
+fi
+
+command -v update-desktop-database >/dev/null 2>&1 && \
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+
+echo ""
+echo "======================================================"
+echo " 机房还原客户端（学生端）已安装完毕"
+echo ""
+echo " 【重要】下一步必须执行，否则本机不会出现在管理端："
+echo "   sudo labprotect-setup"
+echo " 或一条命令完成（推荐，适合批量/脚本）："
+echo "   sudo labprotect-setup http://<管理端IP>:8600 机房1 <管理员密码>"
+echo ""
+echo " 查看状态： labprotect-setup --status"
+echo " 服务日志： sudo journalctl -u labprotect-agent -n 50"
+echo " 卸载本客户端： sudo labprotect-uninstall   （需输入管理密码验证）"
+echo "======================================================"
+echo ""
+# ---- 放行本程序需要的端口（必须在自动发现之前）----
+# 麒麟 V10 的「麒麟安全中心」用 KSC_* 链做「按端口出站白名单」：只放 80/443/53，
+# 其余端口末条 DROP，且不区分是谁在发包（实测同一网关 80 通、8080 丢）。
+# 它不归 firewalld/ufw 管，服务状态还显示 inactive，所以以前完全放空。
+# 放行规则插在 OUTPUT/INPUT 主链第 1 条——顺序匹配，安全中心怎么重建都无效。
+if [ -x /usr/bin/labprotect-openfw ]; then
+  if /usr/bin/labprotect-openfw open --persist --quiet >/dev/null 2>&1; then
+    echo " [防火墙] 已在系统主链放行 8600/tcp、8601/tcp、8601/udp（安全中心重建链也不影响，已装开机自愈）"
+  else
+    echo " [防火墙] 自动放行未成功。若管理端连不上，执行： sudo labprotect-openfw open --persist"
+  fi
+fi
+
+# ---- 安装后自动发现管理端并完成配置（无需手填地址/密码）----
+# 若已有配置（升级安装）则跳过，避免覆盖老师手工设置。
+if [ ! -f /etc/labprotect.conf ]; then
+  LOGF=/var/log/labprotect-autosetup.log
+  mkdir -p /var/log 2>/dev/null || true
+  : > "$LOGF" 2>/dev/null || LOGF=/tmp/labprotect-autosetup.log
+  if command -v setsid >/dev/null 2>&1; then
+    setsid /usr/bin/labprotect-setup --auto --quiet >>"$LOGF" 2>&1 </dev/null &
+  else
+    /usr/bin/labprotect-setup --auto --quiet >>"$LOGF" 2>&1 </dev/null &
+  fi
+  echo "LabProtect: 正在后台自动配置管理端地址，日志 $LOGF"
+fi
+
+exit 0

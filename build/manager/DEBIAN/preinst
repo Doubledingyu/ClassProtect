@@ -1,0 +1,117 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 安装前互斥检查：管理端（教师机）与学生端客户端不能装在同一台机器上。
+#
+# 控制文件里已经写了 Conflicts: labprotect-client（dpkg/apt 层面互斥），
+# 这里再做一次运行时检查并给出中文提示，避免只看到 dpkg 的英文冲突报错。
+# 判断依据（两种）：
+#   1) dpkg 状态里 labprotect-client 仍是已安装 → 必须先卸载；
+#   2) dpkg 已无记录但 /opt/labprotect/agent.py 还在（卸载残留）→ 清理残留目录。
+# 只认主程序文件 agent.py，不能只看 /opt/labprotect 目录：客户端卸载后常残留
+# __pycache__ 等空目录/缓存，那样会把管理端永远挡在门外（3.1.53 现场问题）。
+# 注意：只做「检查 + 退出」，绝不在这里调用 apt/dpkg 卸载对方——preinst 在
+# dpkg 锁内执行，锁内再去调 dpkg/apt 会互相等待把安装卡死。
+set -u
+
+case "${1:-install}" in
+  install|upgrade) ;;
+  *) exit 0 ;;
+esac
+
+R="${LABPROTECT_ROOT:-}"
+OTHER_PKG="labprotect-client"
+OTHER_NAME="学生端客户端"
+
+dpkg_has_other() {
+  if [ -n "$R" ]; then
+    if command -v dpkg-query >/dev/null 2>&1 && [ -d "${R}/var/lib/dpkg" ]; then
+      timeout 5 dpkg-query --admindir="${R}/var/lib/dpkg" -W -f='${Status}' "$OTHER_PKG" 2>/dev/null \
+        | grep -q "install ok installed" && return 0
+    fi
+    return 1
+  fi
+  if command -v dpkg-query >/dev/null 2>&1; then
+    timeout 5 dpkg-query -W -f='${Status}' "$OTHER_PKG" 2>/dev/null \
+      | grep -q "install ok installed" && return 0
+  fi
+  return 1
+}
+
+residue_other() {
+  [ -f "${R}/opt/labprotect/agent.py" ]
+}
+
+if dpkg_has_other; then
+  cat >&2 <<MSG
+============================================================
+错误：本机已经安装了${OTHER_NAME}（${OTHER_PKG}）。
+
+机房还原的「管理端」只能装在教师机，「学生端客户端」只能装在
+学生机，两者互斥，不能安装在同一台机器上。
+
+请先卸载${OTHER_NAME}，再安装管理端：
+    sudo apt remove ${OTHER_PKG}
+  （或：sudo dpkg -r ${OTHER_PKG}）
+若卸载时提示受保护，请执行： sudo labprotect-uninstall
+（按提示输入管理端管理员密码）
+============================================================
+MSG
+  exit 1
+fi
+
+if residue_other; then
+  # dpkg 已无客户端记录但还残留程序文件（旧版卸载不彻底等）：自动挪到备份目录，
+  # 不再 exit 1 把双击安装挡死（麒麟安装器只会显示成“软件包验证失败，拒绝安装”）。
+  BK="${R}/var/backups/labprotect-residue-client-$(date +%Y%m%d%H%M%S)"
+  mkdir -p "$BK" 2>/dev/null || true
+  mv "${R}/opt/labprotect" "$BK/" 2>/dev/null \
+    || rm -rf "${R}/opt/labprotect" 2>/dev/null || true
+  echo "提示：已把残留的客户端程序目录备份到 $BK" >&2
+fi
+
+# ---- 升级安装前先结束正在运行的旧管理端 ----
+# 旧管理端（或重复双击打开的管理端）还占着 8600 端口时，装完新包再启动就会弹
+# “通信端口 8600 被占用，管理端无法启动”。preinst 在新包解压之前执行，
+# 这里先把旧管理端进程干净地停掉（兼容旧版用相对路径 manager.py 启动的情况）。
+stop_old_manager() {
+  [ -n "$R" ] && return 0
+  local d pid cmd cwd still _i
+  for pat in "/opt/labprotect-manager/manager.py" "/opt/labprotect-manager/server.py" "/opt/labprotect-manager/start-manager.sh"; do
+    pkill -f "$pat" >/dev/null 2>&1 || true
+  done
+  for d in /proc/[0-9]*; do
+    [ -d "$d" ] || continue
+    pid="${d##*/}"
+    [ "$pid" = "$$" ] && continue
+    cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)"
+    case "$cmd" in *manager.py*|*server.py*) ;; *) continue ;; esac
+    cwd="$(readlink "$d/cwd" 2>/dev/null || true)"
+    case "$cwd" in
+      /opt/labprotect-manager*) kill -TERM "$pid" >/dev/null 2>&1 || true ;;
+      *) case "$cmd" in *labprotect-manager*) kill -TERM "$pid" >/dev/null 2>&1 || true ;; esac ;;
+    esac
+  done
+  for _i in 1 2 3 4 5 6; do
+    still=0
+    for d in /proc/[0-9]*; do
+      [ -d "$d" ] || continue
+      pid="${d##*/}"
+      [ "$pid" = "$$" ] && continue
+      cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)"
+      case "$cmd" in *manager.py*|*server.py*) ;; *) continue ;; esac
+      cwd="$(readlink "$d/cwd" 2>/dev/null || true)"
+      case "$cwd" in /opt/labprotect-manager*) still=1 ;; esac
+      case "$cmd" in *labprotect-manager/manager.py*|*labprotect-manager/server.py*) still=1 ;; esac
+    done
+    [ "$still" = "0" ] && break
+    if [ "$_i" = "3" ]; then
+      pkill -9 -f "labprotect-manager/manager.py" >/dev/null 2>&1 || true
+      pkill -9 -f "labprotect-manager/server.py" >/dev/null 2>&1 || true
+    fi
+    sleep 0.5
+  done
+}
+stop_old_manager
+
+exit 0

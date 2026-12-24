@@ -1,0 +1,137 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 管理端卸载前处理：
+#   1) remove/purge 必须持有授权标记（防误删/防被随意卸载）；
+#   2) 只停本包自身进程，不触碰学生端服务；
+#   3) 处在 dpkg 锁内：不交互、不等待过久（SIGTERM 等 2 秒后 SIGKILL）。
+set -u
+
+R="${LABPROTECT_ROOT:-}"
+REAL_ACTION="${1:-remove}"
+
+uninstall_authorized() {
+  local f ts now
+  now=$(date +%s 2>/dev/null || echo 0)
+  f="${R}/run/labprotect-manager-uninstall.auth"
+  if [ -f "$f" ]; then
+    # 授权文件内容约定为 "ok <生成时的epoch秒>"；读不到时间再回退文件 mtime
+    ts=$(awk '{print $2; exit}' "$f" 2>/dev/null)
+    case "${ts:-}" in ''|*[!0-9]*) ts=$(stat -c %Y "$f" 2>/dev/null || echo 0) ;; esac
+    if [ "${ts:-0}" -gt 0 ] && [ $((now - ts)) -lt 1800 ]; then
+      return 0
+    fi
+  fi
+  f="${LABPROTECT_MANAGER_UNINSTALL_FLAG:-}"
+  if [ -n "$f" ] && [ -f "$f" ]; then
+    ts=$(awk '{print $2; exit}' "$f" 2>/dev/null)
+    case "${ts:-}" in ''|*[!0-9]*) ts=$(stat -c %Y "$f" 2>/dev/null || echo 0) ;; esac
+    if [ "${ts:-0}" -gt 0 ] && [ $((now - ts)) -lt 1800 ]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+stop_procs() {
+  [ -n "$R" ] && return 0
+  if [ -d /run/systemd/system ]; then
+    timeout 5 systemctl stop labprotect-inputcap >/dev/null 2>&1 || true
+  fi
+  local d pid cmd cwd still _i
+  for pat in \
+    "/opt/labprotect-manager/manager.py" \
+    "/opt/labprotect-manager/server.py" \
+    "/opt/labprotect-manager/start-manager.sh"
+  do
+    pkill -f "$pat" >/dev/null 2>&1 || true
+  done
+  # 旧版可能以相对路径启动（cmdline 里只有 manager.py）：按进程 cwd 识别并结束
+  for d in /proc/[0-9]*; do
+    [ -d "$d" ] || continue
+    pid="${d##*/}"
+    [ "$pid" = "$$" ] && continue
+    cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)"
+    case "$cmd" in *manager.py*|*server.py*) ;; *) continue ;; esac
+    cwd="$(readlink "$d/cwd" 2>/dev/null || true)"
+    case "$cwd" in
+      /opt/labprotect-manager*) kill -TERM "$pid" >/dev/null 2>&1 || true ;;
+      *) case "$cmd" in *labprotect-manager*) kill -TERM "$pid" >/dev/null 2>&1 || true ;; esac ;;
+    esac
+  done
+
+  for _i in 1 2 3 4 5 6; do
+    still=0
+    for d in /proc/[0-9]*; do
+      [ -d "$d" ] || continue
+      pid="${d##*/}"
+      [ "$pid" = "$$" ] && continue
+      cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)"
+      case "$cmd" in *manager.py*|*server.py*) ;; *) continue ;; esac
+      cwd="$(readlink "$d/cwd" 2>/dev/null || true)"
+      case "$cwd" in /opt/labprotect-manager*) still=1 ;; esac
+      case "$cmd" in *labprotect-manager/manager.py*|*labprotect-manager/server.py*) still=1 ;; esac
+    done
+    [ "$still" = "0" ] && break
+    if [ "$_i" = "3" ]; then
+      pkill -9 -f "labprotect-manager/manager.py" >/dev/null 2>&1 || true
+      pkill -9 -f "labprotect-manager/server.py" >/dev/null 2>&1 || true
+      for d in /proc/[0-9]*; do
+        [ -d "$d" ] || continue
+        pid="${d##*/}"
+        [ "$pid" = "$$" ] && continue
+        cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)"
+        case "$cmd" in *manager.py*|*server.py*) ;; *) continue ;; esac
+        cwd="$(readlink "$d/cwd" 2>/dev/null || true)"
+        case "$cwd" in /opt/labprotect-manager*) kill -9 "$pid" >/dev/null 2>&1 || true ;; esac
+      done
+    fi
+    sleep 0.5
+  done
+  sleep 0.3
+}
+
+# 正在安装另一端组件（学生端客户端）时，apt/dpkg 会按 Conflicts 先卸掉管理端。
+# 这是管理员授权的“换角色”，不能拦住，否则安装失败并显示成“软件包验证失败”。
+other_install_running() {
+  local root="${LABPROTECT_PROC_ROOT:-/proc}" d cmd
+  for d in "$root"/[0-9]*/cmdline; do
+    [ -r "$d" ] || continue
+    cmd=$(tr '\0' ' ' < "$d" 2>/dev/null) || continue
+    case "$cmd" in *".deb"*) ;; *) continue ;; esac
+    case "$cmd" in
+      *kylin-installer*|*apt-get*|*"apt install"*|*"dpkg -i"*|*"dpkg --install"*|*aptd*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+case "$REAL_ACTION" in
+  remove|purge)
+    if ! uninstall_authorized; then
+      if other_install_running; then
+        : # 由安装另一端组件的流程触发：放行
+      else
+        cat >&2 <<'ANTIEOF'
+============================================================
+禁止卸载：机房还原「管理端」受保护，直接卸载已被拒绝。
+
+如需卸载管理端（教师机），必须由管理员授权：
+  在本机终端执行：  sudo labprotect-manager-uninstall
+  按提示输入管理端管理员密码，验证通过后才会卸载。
+
+卸载可选参数：sudo labprotect-manager-uninstall --purge （同时清除机房数据）
+============================================================
+ANTIEOF
+        exit 1
+      fi
+    fi
+    stop_procs
+    ;;
+  *)
+    # upgrade / failed-upgrade / deconfigure 等：正常升级安装流程，直接放行
+    stop_procs
+    ;;
+esac
+
+exit 0

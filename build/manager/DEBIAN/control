@@ -1,0 +1,12 @@
+Package: labprotect-manager
+Version: 1.0.7
+Architecture: arm64
+Maintainer: Lab Protect <admin@school.local>
+Installed-Size: 84660
+Depends: python3
+Recommends: python3-pyqt5, rsync, xinput, xdotool
+Conflicts: labprotect-client
+Section: misc
+Priority: optional
+Description: 机房还原管理端（教师机，银河麒麟 ARM64/x86_64 通用）
+ 机房系统还原与教学管控系统，服务端仅依赖 Python 标准库，可直接运行于银河麒麟 V10。

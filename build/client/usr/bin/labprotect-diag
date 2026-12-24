@@ -1,0 +1,228 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# ==============================================================
+#  机房还原 —— 学生机一键诊断（不需要安装，拷过去就能跑）
+#
+#  用法（在学生机上）：
+#      sudo bash labprotect-diag.sh 2>&1 | tee /tmp/diag.txt
+#  然后把 /tmp/diag.txt 发出来。
+#
+#  它只读不写，不改任何配置。
+# ==============================================================
+set -u
+
+# 目标地址优先级：命令行参数 > 配置文件里的 server > 本机 127.0.0.1 > 让用户自己填
+# 以前这里写死了一个 10.10.104.51，结果现场照着它排查，越查越偏。
+CONF_F="/etc/labprotect.conf"
+SRV_HINT="${1:-}"
+if [ -z "$SRV_HINT" ] && [ -f "$CONF_F" ]; then
+  SRV_HINT=$(/usr/bin/python3 -c "
+import json
+try:
+    d=json.load(open('$CONF_F'))
+    s=(d.get('server') or '').split('//')[-1].split('/')[0]
+    print(s.split(':')[0] if s and '--' not in s else '')
+except Exception:
+    print('')
+" 2>/dev/null)
+fi
+if [ -z "$SRV_HINT" ]; then
+  # 本机就有管理端时（同一台机器既当教师机又当学生机）直接用它
+  if /usr/bin/python3 -c "
+import socket,sys
+s=socket.socket(); s.settimeout(0.6)
+sys.exit(0 if s.connect_ex(('127.0.0.1',8600))==0 else 1)" 2>/dev/null; then
+    SRV_HINT=127.0.0.1
+  else
+    SRV_HINT=127.0.0.1
+  fi
+fi
+PORT_HINT="${2:-8600}"
+
+line() { echo "------------------------------------------------------------"; }
+head2() { echo; echo "== $* =="; }
+
+echo "机房还原 学生机诊断  $(date '+%Y-%m-%d %H:%M:%S')"
+echo "主机名: $(hostname)   系统: $(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME")"
+
+head2 "1. 本机网络"
+ip -4 -o addr show 2>/dev/null | awk '{print "  "$2"  "$4}' | grep -v " lo "
+GW=$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')
+echo "  默认网关: ${GW:-无}"
+echo "  路由表:"
+ip route 2>/dev/null | sed 's/^/    /' | head -6
+
+head2 "2. 客户端配置"
+CONF=/etc/labprotect.conf
+if [ -f "$CONF" ]; then
+  echo "  $CONF:"
+  if [ -r "$CONF" ]; then
+    sed 's/^/    /' "$CONF"
+  else
+    echo "    （读不到，需要 root：sudo bash $0 ${SRV_HINT:-} ${PORT_HINT:-8600}）"
+  fi
+else
+  echo "  配置文件不存在（还没配过）"
+fi
+echo "  服务状态: $(systemctl is-active labprotect-agent 2>/dev/null || echo 未运行)"
+echo "  最近一次错误:"
+if [ -r /var/.labprotect/last_error ]; then
+  sed 's/^/    /' /var/.labprotect/last_error
+else
+  echo "    （读不到；改用 journalctl -u labprotect-agent -n 30 查看）"
+fi
+
+head2 "3. 到管理端的连通性（关键）"
+echo "  目标: ${SRV_HINT}:${PORT_HINT}"
+/usr/bin/python3 - "$SRV_HINT" "$PORT_HINT" <<'PY' 2>/dev/null || echo "  python3 不可用"
+import socket, sys
+h, p = sys.argv[1], int(sys.argv[2])
+s = socket.socket(); s.settimeout(4)
+try:
+    s.connect((h, p))
+    print("  [OK] TCP 通")
+except Exception as e:
+    print("  [失败] TCP 不通：%s" % e)
+    print("         可能是：管理端没启动 / 端口不是 %d / 防火墙拦截 / 不在同一网段" % p)
+finally:
+    s.close()
+PY
+echo "  /api/health:"
+curl -s --noproxy '*' --max-time 4 "http://${SRV_HINT}:${PORT_HINT}/api/health" 2>&1 | head -c 300 | sed 's/^/    /'
+echo
+echo "  /api/discover:"
+curl -s --noproxy '*' --max-time 4 "http://${SRV_HINT}:${PORT_HINT}/api/discover" 2>&1 | head -c 400 | sed 's/^/    /'
+echo
+
+# 关键判据：ping 网关 vs ping 管理端。
+#   两个都通  → 网络和本机出站都没问题，是管理端端口的事
+#   网关通、管理端不通 → 本机出站正常，**对方**在拦（或对方没开机）
+#   网关也不通 → 本机出站被拦，跑第 4 节的放行命令
+GW0=$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')
+if command -v ping >/dev/null 2>&1; then
+  echo "  对照测试（判断是本机还是对方的责任）:"
+  if [ -n "$GW0" ]; then
+    ping -c 1 -W 1 "$GW0" >/dev/null 2>&1 && echo "    ping 网关 $GW0：通" || echo "    ping 网关 $GW0：不通"
+  fi
+  ping -c 1 -W 1 "$SRV_HINT" >/dev/null 2>&1 && echo "    ping 管理端 $SRV_HINT：通" || echo "    ping 管理端 $SRV_HINT：不通"
+  GW_OK=0; [ -n "$GW0" ] && ping -c 1 -W 1 "$GW0" >/dev/null 2>&1 && GW_OK=1
+  SRV_OK=0; ping -c 1 -W 1 "$SRV_HINT" >/dev/null 2>&1 && SRV_OK=1
+  if [ "$GW_OK" = "1" ] && [ "$SRV_OK" = "1" ]; then
+    echo "    => 网络正常，问题在管理端端口/服务"
+  elif [ "$GW_OK" = "1" ] && [ "$SRV_OK" = "0" ]; then
+    echo "    => 本机出站正常，被拦的是【管理端】那一侧："
+    echo "       在管理端执行 sudo labprotect-openfw open --persist（或拷 一键放行防火墙.sh 过去）"
+    echo "       并确认管理端在跑：ss -ltnp | grep ${PORT_HINT}"
+  elif [ "$GW_OK" = "0" ]; then
+    echo "    => 本机出站就不通，先在本机放行：sudo labprotect-openfw open --persist"
+  fi
+fi
+
+head2 "4. 本机防火墙实际规则（重点看这里）"
+# 只看服务状态是不够的：麒麟安全中心（KSC）的 ksc-defender-init 常常显示
+# inactive，但它往 iptables 里插的 KSC_PUBLIC_INPUT / KSC_PUBLIC_OUTPUT 链
+# 依然生效，链末是 -j DROP —— 表现就是「ARP 能通、ping 不回、TCP 全 timeout」。
+if ! command -v iptables >/dev/null 2>&1; then
+  echo "  本机没有 iptables 命令"
+elif ! iptables -S OUTPUT >/dev/null 2>&1; then
+  echo "  读不到规则（需要 root）：sudo bash $0 ${SRV_HINT:-} ${PORT_HINT:-8600}"
+else
+  CHAINS=$(iptables -S INPUT 2>/dev/null; iptables -S OUTPUT 2>/dev/null)
+  CUSTOM=$(echo "$CHAINS" | sed -n 's/^-A \(INPUT\|OUTPUT\).*-j \([A-Za-z0-9_-]*\)$/\2/p' \
+           | grep -vE '^(ACCEPT|DROP|REJECT|RETURN|LOG|MASQUERADE|DNAT|SNAT|MARK)$' | awk '!s[$0]++')
+  if [ -z "$CUSTOM" ]; then
+    echo "  没有自定义链挂在 INPUT/OUTPUT 上"
+  else
+    for ch in $CUSTOM; do
+      LAST=$(iptables -S "$ch" 2>/dev/null | tail -1)
+      case "$LAST" in
+        *DROP*|*REJECT*) TAG="末条 DROP/REJECT → 默认拒绝" ;;
+        *)               TAG="末条不是 DROP → 放行" ;;
+      esac
+      echo "  [$ch] $TAG"
+      for pt in 8600/tcp 8601/tcp 8601/udp; do
+        pr=${pt%/*}; pn=${pt#*/}
+        if iptables -C "$ch" -p "$pr" --dport "$pn" -j ACCEPT >/dev/null 2>&1; then
+          echo "      $pt  已放行"
+        else
+          echo "      $pt  未放行"
+        fi
+      done
+    done
+    echo "  提示：KSC_* 链就是麒麟安全中心，它不是在 firewalld/ufw 里配的。"
+    echo "        放行命令：sudo labprotect-openfw open --persist"
+    echo "        仅临时试一次（重启失效）："
+    for ch in $CUSTOM; do
+      case "$ch" in
+        KSC_*|*IREWALL*)
+          echo "          sudo iptables -I $ch 1 -p tcp --dport 8600 -j ACCEPT"
+          echo "          sudo iptables -I $ch 1 -p tcp --dport 8601 -j ACCEPT" ;;
+      esac
+    done
+  fi
+  # ICMP 是否被丢（解释「为什么 ping 不通」）
+  for ch in $CUSTOM; do
+    LAST=$(iptables -S "$ch" 2>/dev/null | tail -1)
+    case "$LAST" in
+      *DROP*)
+        if iptables -C "$ch" -p icmp -j ACCEPT >/dev/null 2>&1; then :; else
+          echo "  !! $ch 没有放行 icmp：所以 ping 不通是正常的，不代表网络坏"
+        fi ;;
+    esac
+  done
+  if echo "$CHAINS" | grep -q "labprotect-net"; then
+    echo "  !! 发现本程序加的拦截规则，可执行：sudo labprotect-netfix"
+  fi
+fi
+
+head2 "5. 系统防火墙服务状态"
+for svc in firewalld ufw iptables ksc-defender-init; do
+  st=$(systemctl is-active "$svc" 2>/dev/null || true)
+  [ -n "$st" ] && echo "  $svc: $st"
+done
+echo "  注意：服务 inactive ≠ 没有规则。第 4 节才是真相。"
+if command -v firewall-cmd >/dev/null 2>&1; then
+  echo "  firewalld 放行端口:"
+  firewall-cmd --list-ports 2>/dev/null | sed 's/^/    /' || echo "    （读不到，可能需要 root 或没启动）"
+fi
+
+head2 "6. UDP 广播发现测试"
+/usr/bin/python3 - "$PORT_HINT" <<'PY' 2>/dev/null || true
+import socket, json, sys
+import ipaddress
+dport = int(sys.argv[1]) + 1          # 默认发现端口 = 主端口 + 1
+targets = ["255.255.255.255"]
+try:
+    out = __import__("subprocess").run(
+        ["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True).stdout
+    import re
+    for m in re.finditer(r"inet (\d+\.\d+\.\d+\.\d+)/(\d+)", out):
+        ip, pfx = m.group(1), int(m.group(2))
+        if ip.startswith("127."):
+            continue
+        net = ipaddress.ip_network("%s/%d" % (ip, pfx), strict=False)
+        targets.append(str(net.broadcast_address))
+except Exception:
+    pass
+sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sk.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+sk.settimeout(2.5)
+print("  发现端口: %d，广播地址: %s" % (dport, ", ".join(targets)))
+for t in targets:
+    try:
+        sk.sendto(b"LABPROTECT_DISCOVER diag", (t, dport))
+    except Exception as e:
+        print("    发往 %s 失败: %s" % (t, e))
+try:
+    data, addr = sk.recvfrom(2048)
+    d = json.loads(data.decode())
+    print("  [OK] 收到应答 from %s: server=%s(auto=%s)" % (addr, d.get("host"), d.get("auto")))
+except Exception as e:
+    print("  [失败] 没收到广播应答（%s）" % e.__class__.__name__)
+    print("         如果第 3 步 TCP 是通的，说明只是广播被拦，不影响手动填地址。")
+PY
+
+echo
+line
+echo "诊断结束。把以上完整输出发出来即可定位问题。"

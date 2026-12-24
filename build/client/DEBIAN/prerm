@@ -1,0 +1,158 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 卸载前处理：只做「停服务 + 杀进程 + 撤销自己加的防火墙规则」。
+#
+# 原则：只停本包服务与进程，不等待交互、不调用 apt/dpkg（dpkg 锁内调用会互相等待）：
+#   1) 绝不交互：不读 stdin、不弹窗、不验证密码。图形包管理器已经要过系统
+#      管理员密码，dpkg 锁里再要一次只会把卸载吊死（现场「卸载不了」的根因）。
+#   2) 绝不等待：所有外部命令都带 timeout，任何一步失败都不阻断卸载。
+#   3) 保护同机双装：教师机上同时装过客户端（为了验证），卸载客户端时
+#      不能把管理端依赖的防火墙放行 / 共享入口一起拆掉。
+set -u
+
+REAL_ACTION="${1:-remove}"
+
+# 仅用于离线测试（tools/test_uninstall.sh）：指定一个临时根目录演练脚本，
+# 正常安装/卸载时为空字符串，所有路径仍是真实系统路径。
+R="${LABPROTECT_ROOT:-}"
+
+HAS_SYSTEMD=0
+[ -z "$R" ] && [ -d /run/systemd/system ] && HAS_SYSTEMD=1
+sctl() {
+  [ "$HAS_SYSTEMD" = "1" ] || return 0
+  timeout 5 systemctl "$@" >/dev/null 2>&1 || true
+}
+
+if [ "$REAL_ACTION" = "upgrade" ] || [ "$REAL_ACTION" = "failed-upgrade" ]; then
+  sctl stop labprotect-agent
+  exit 0
+fi
+
+# ---------- 0. 防卸载保护：必须持有授权标记才允许 remove/purge ----------
+# 授权来源（任一即可）：
+#   1) 在本机运行 sudo labprotect-uninstall（校验管理端管理员密码）后写入
+#      /run/labprotect-uninstall.auth；
+#   2) 管理端远程下发“卸载客户端”（同样校验过管理密码）写入同一标记；
+#   3) 环境变量 LABPROTECT_UNINSTALL_FLAG 指向存在的标记文件（清理脚本等沿用）。
+# 标记在 /run（tmpfs）里，重启自动失效；且只接受 30 分钟内生成的标记。
+# 这里绝不交互读密码、不调用 apt/dpkg（dpkg 锁内调用会互相等待卡死卸载）。
+uninstall_authorized() {
+  local f ts now m
+  now=$(date +%s 2>/dev/null || echo 0)
+  f="${R}/run/labprotect-uninstall.auth"
+  if [ -f "$f" ]; then
+    # 授权文件内容约定为 "ok <生成时的epoch秒>"；读不到时间再回退文件 mtime
+    ts=$(awk '{print $2; exit}' "$f" 2>/dev/null)
+    case "${ts:-}" in ''|*[!0-9]*) ts=$(stat -c %Y "$f" 2>/dev/null || echo 0) ;; esac
+    if [ "${ts:-0}" -gt 0 ] && [ $((now - ts)) -lt 1800 ]; then
+      return 0
+    fi
+  fi
+  f="${LABPROTECT_UNINSTALL_FLAG:-}"
+  if [ -n "$f" ] && [ -f "$f" ]; then
+    ts=$(awk '{print $2; exit}' "$f" 2>/dev/null)
+    case "${ts:-}" in ''|*[!0-9]*) ts=$(stat -c %Y "$f" 2>/dev/null || echo 0) ;; esac
+    if [ "${ts:-0}" -gt 0 ] && [ $((now - ts)) -lt 1800 ]; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+# 正在通过安装器/命令行安装另一端组件（管理端）时，apt/dpkg 会因为
+# Conflicts 先卸掉本组件——这是管理员授权的“换角色”，不能当学生乱卸载拦住，
+# 否则安装失败并只显示“软件包验证失败，拒绝安装”（麒麟安装器的误导提示）。
+# 只在有 apt/dpkg/kylin-installer 正在安装 .deb 时放行；手动 dpkg -r / apt remove
+# 不在放行范围，仍然必须走授权标记。
+other_install_running() {
+  local root="${LABPROTECT_PROC_ROOT:-/proc}" d cmd
+  for d in "$root"/[0-9]*/cmdline; do
+    [ -r "$d" ] || continue
+    cmd=$(tr '\0' ' ' < "$d" 2>/dev/null) || continue
+    case "$cmd" in *".deb"*) ;; *) continue ;; esac
+    case "$cmd" in
+      *kylin-installer*|*apt-get*|*"apt install"*|*"dpkg -i"*|*"dpkg --install"*|*aptd*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+if [ "$REAL_ACTION" = "remove" ] || [ "$REAL_ACTION" = "purge" ]; then
+  if ! uninstall_authorized; then
+    if other_install_running; then
+      : # 由安装另一端组件的流程触发：放行
+    else
+      cat >&2 <<'ANTIEOF'
+============================================================
+禁止卸载：机房还原「学生端客户端」受保护，直接卸载已被拒绝。
+（学生机上的客户端负责开机还原与教学管控，被卸载后这台机器将失去保护。）
+
+如需卸载，必须由老师/管理员授权：
+  1) 在本机终端执行：  sudo labprotect-uninstall
+     按提示输入管理端管理员密码，验证通过后才会卸载；
+  2) 或在教师机管理端勾选这台机器，下发“远程卸载”（同样需要管理密码）。
+
+如果只是临时安装软件/维护，请在管理端点「解除冻结」，不需要卸载客户端。
+============================================================
+ANTIEOF
+      exit 1
+    fi
+  fi
+fi
+
+LOGDIR="${R}/var/log/labprotect"
+mkdir -p "$LOGDIR" 2>/dev/null || true
+note() {
+  { echo "$(date '+%Y-%m-%d %H:%M:%S') [卸载] $*" >> "$LOGDIR/uninstall.log"; } 2>/dev/null || true
+}
+
+# 本机是否还装着管理端？双装机器上，8600/8601 的防火墙放行和管理端的
+# 开机放行单元归管理端所有，卸载客户端时不能碰。
+has_manager() {
+  [ -d "${R}/opt/labprotect-manager" ] && return 0
+  if [ -z "$R" ] && command -v dpkg-query >/dev/null 2>&1; then
+    dpkg-query -W -f='${Status}' labprotect-manager 2>/dev/null \
+      | grep -q "install ok installed" && return 0
+  fi
+  return 1
+}
+
+note "prerm 开始（action=$REAL_ACTION）"
+
+# 1) 停服务、取消开机启动（每一步都有 5 秒超时，dbus 异常也不会拖住 dpkg）
+sctl stop labprotect-agent
+sctl disable labprotect-agent
+sctl stop labprotect-dirty
+sctl disable labprotect-dirty
+sctl disable labprotect-boot
+sctl disable labprotect-initbase
+rm -f "${R}/etc/systemd/system/labprotect-agent.service" \
+      "${R}/etc/systemd/system/labprotect-boot.service" \
+      "${R}/etc/systemd/system/labprotect-dirty.service" \
+      "${R}/etc/systemd/system/labprotect-initbase.service" 2>/dev/null || true
+
+# 客户端自己的开机放行服务；管理端在时留给清理脚本/管理端自己处理
+if ! has_manager; then
+  sctl stop labprotect-fw
+  sctl disable labprotect-fw
+  rm -f "${R}/etc/systemd/system/labprotect-fw.service" 2>/dev/null || true
+fi
+sctl daemon-reload
+
+# 2) 结束仍在运行的客户端进程。只匹配 /opt/labprotect/（带结尾斜杠），
+#    不会误伤 /opt/labprotect-manager/ 下的管理端进程。
+if [ -z "$R" ]; then
+  pkill -f "/opt/labprotect/" >/dev/null 2>&1 || true
+  sleep 0.4
+  pkill -9 -f "/opt/labprotect/" >/dev/null 2>&1 || true
+fi
+
+# 3) 纯学生机：撤销本程序加在系统主链上的放行规则。
+#    教师机（还装着管理端）：不撤——管理端同样靠这条规则收发 8600/8601。
+if [ -z "$R" ] && ! has_manager && [ -x /usr/bin/labprotect-openfw ]; then
+  timeout 8 /usr/bin/labprotect-openfw close >/dev/null 2>&1 || true
+fi
+
+note "prerm 完成"
+exit 0

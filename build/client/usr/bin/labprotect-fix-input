@@ -1,0 +1,27 @@
+#!/bin/sh
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 立即解除学生机被锁住的键盘鼠标（残留的“禁用键鼠 / 键鼠同步 / 锁屏黑屏”）。
+# 用法： sudo labprotect-fix-input
+# 原理：重启客户端服务 → 旧进程退出时内核自动释放 evdev 独占抓取，
+#       新进程启动时清理锁定状态文件、恢复 X 输入设备并关闭残留遮罩。
+echo "正在解除键鼠锁定（重启客户端服务，自动清理锁定状态）..."
+# 先补发一次左中右键“抬起”：老版本远控若出现“只按下没松开”，KWin 会把指针
+# 按键状态卡在按下并冻结指针焦点（光标能移动但点不动、拖不动，向日葵也受影响）。
+if [ -f /opt/labprotect/wlinput.py ]; then
+    for PY in /opt/labprotect/labprotect-py python3; do
+        if command -v "$PY" >/dev/null 2>&1 || [ -x "$PY" ]; then
+            "$PY" -c 'import sys; sys.path.insert(0, "/opt/labprotect"); import wlinput; w = wlinput.WaylandFakeInput(); ok = w.connect(); ok and w.release_all(extra=True); w.close()' >/dev/null 2>&1 && break
+        fi
+    done
+fi
+systemctl restart labprotect-agent.service 2>/dev/null || true
+sleep 1
+systemctl restart labprotect-dirty.service 2>/dev/null || true
+if systemctl is-active labprotect-agent.service >/dev/null 2>&1; then
+    echo "已解除：键盘鼠标应恢复正常；锁定状态文件已清理。"
+    echo "（若管理端仍在向本机下发“禁用键鼠”，请先在管理端点“解除禁用”。）"
+else
+    echo "客户端服务未在运行，请执行： sudo systemctl status labprotect-agent"
+fi
+exit 0

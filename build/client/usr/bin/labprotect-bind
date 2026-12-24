@@ -1,0 +1,202 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# ==============================================================
+#  机房还原客户端 —— 手动绑定管理端地址
+#
+#  用在"自动查找搜不到，但我知道管理端 IP"的场景。
+#  它不走广播、不做网段扫描，只认你给的这一个地址，把它走通就完事。
+#
+#  用法：
+#    sudo labprotect-bind 10.10.104.51:8600
+#    sudo labprotect-bind 10.10.104.51:8600 机房1
+#    sudo labprotect-bind 10.10.104.51:8600 机房1 --password 管理员密码
+#
+#  做了四件事：测端口 → 取安装凭据 → 写配置 → 重启服务并回读状态。
+#  每一步都会打印实际结果，失败时明确告诉你是哪一步断的。
+# ==============================================================
+set -u
+
+C_OK(){ echo -e "\033[32m[OK]\033[0m $*"; }
+C_WARN(){ echo -e "\033[33m[注意]\033[0m $*"; }
+C_ERR(){ echo -e "\033[31m[失败]\033[0m $*" >&2; }
+
+# LABPROTECT_ALLOW_NONROOT=1 仅供自动化测试使用，避免测试环境没有 root
+if [ "$(id -u)" -ne 0 ] && [ "${LABPROTECT_ALLOW_NONROOT:-0}" != "1" ]; then
+  echo "请用 root 运行：sudo labprotect-bind <管理端IP:端口> [功能室]"
+  exit 1
+fi
+
+ADDR="${1:-}"
+if [ -z "$ADDR" ]; then
+  echo "用法：sudo labprotect-bind <管理端IP:端口> [功能室] [--password 密码]"
+  echo "例：  sudo labprotect-bind 10.10.104.51:8600 机房1"
+  exit 1
+fi
+shift
+ROOM=""
+PASS=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --password) PASS="${2:-}"; shift 2 2>/dev/null || shift ;;
+    *) [ -z "$ROOM" ] && ROOM="$1"; shift ;;
+  esac
+done
+
+# 容忍带 http:// 和结尾斜杠的写法
+ADDR="${ADDR#http://}"; ADDR="${ADDR#https://}"; ADDR="${ADDR%/}"
+HOST="${ADDR%%:*}"
+PORT="${ADDR##*:}"
+[ "$PORT" = "$ADDR" ] && PORT=8600
+BASE="http://${HOST}:${PORT}"
+
+CONF=/etc/labprotect.conf
+[ -n "${LABPROTECT_CONF:-}" ] && CONF="$LABPROTECT_CONF"
+
+echo "== 目标管理端：$BASE =="
+echo
+
+echo "== 1/4 测端口 =="
+# 用 python 探端口，不依赖 bash 的 /dev/tcp（某些发行版/受限环境里不可用）
+if ! timeout 6 /usr/bin/python3 - "$HOST" "$PORT" <<'PYPROBE'
+import socket, sys
+h, p = sys.argv[1], int(sys.argv[2])
+s = socket.socket()
+s.settimeout(4)
+try:
+    s.connect((h, p))
+except Exception:
+    sys.exit(1)
+finally:
+    try:
+        s.close()
+    except Exception:
+        pass
+sys.exit(0)
+PYPROBE
+then
+  C_ERR "连不上 ${HOST}:${PORT}"
+  echo "  可能是："
+  echo "   · 管理端没启动（教师机上双击「机房还原管理端」）"
+  echo "   · 端口不是 ${PORT}（看管理端窗口顶部的地址）"
+  echo "   · 两台机器不在同一网段，或交换机/防火墙拦了 TCP ${PORT}"
+  echo "  先用这条确认：curl -s --max-time 3 ${BASE}/api/health"
+  exit 2
+fi
+C_OK "TCP ${HOST}:${PORT} 可以连接"
+
+echo
+echo "== 2/4 确认对面是机房还原管理端 =="
+HEALTH=$(timeout 4 curl -s --noproxy '*' --max-time 4 "${BASE}/api/health" 2>/dev/null)
+case "$HEALTH" in
+  *labprotect-manager*) C_OK "确认是管理端：$HEALTH" ;;
+  "")
+    C_ERR "端口通了，但没有响应 /api/health"
+    echo "  如果管理端改过端口，请用管理端窗口上显示的那个端口。"
+    exit 3 ;;
+  *)
+    C_ERR "端口通了，但对面不是机房还原管理端：${HEALTH:0:80}"
+    exit 3 ;;
+esac
+
+echo
+echo "== 3/4 取安装凭据 =="
+SECRET=""
+AUTHH=""
+DISC=$(timeout 5 curl -s --noproxy '*' --max-time 5 "${BASE}/api/discover" 2>/dev/null)
+if [ -n "$DISC" ]; then
+  SECRET=$(printf '%s' "$DISC" | /usr/bin/python3 -c \
+    "import sys,json;
+try:
+    d=json.load(sys.stdin); print(d.get('secret') or '')
+except Exception:
+    print('')" 2>/dev/null)
+  AUTHH=$(printf '%s' "$DISC" | /usr/bin/python3 -c \
+    "import sys,json;
+try:
+    d=json.load(sys.stdin); print(d.get('auth_hash') or '')
+except Exception:
+    print('')" 2>/dev/null)
+  AUTO=$(printf '%s' "$DISC" | /usr/bin/python3 -c \
+    "import sys,json;
+try:
+    d=json.load(sys.stdin); print('1' if d.get('auto') else '0')
+except Exception:
+    print('?')" 2>/dev/null)
+  [ -n "$ROOM" ] || ROOM=$(printf '%s' "$DISC" | /usr/bin/python3 -c \
+    "import sys,json;
+try:
+    d=json.load(sys.stdin); print(d.get('room_default') or '')
+except Exception:
+    print('')" 2>/dev/null)
+fi
+
+if [ -z "$SECRET" ] && [ -n "$PASS" ]; then
+  # 管理端关了自动接入时，用管理员密码换凭据
+  R=$(timeout 8 curl -s --noproxy '*' --max-time 8 -X POST \
+      -H "Content-Type: application/json" \
+      -d "{\"password\":\"${PASS}\"}" "${BASE}/api/client_secret" 2>/dev/null)
+  SECRET=$(printf '%s' "$R" | /usr/bin/python3 -c \
+    "import sys,json;
+try:
+    d=json.load(sys.stdin); print(d.get('secret') or '')
+except Exception:
+    print('')" 2>/dev/null)
+fi
+
+if [ -n "$SECRET" ]; then
+  C_OK "已取得安装凭据（${#SECRET} 位）"
+else
+  C_WARN "没取到安装凭据（管理端可能关闭了「客户端自动接入」）"
+  echo "  地址仍会写入，但注册会被拒绝。请二选一："
+  echo "   · 在管理端「设置」里打开客户端自动接入，然后重跑本命令"
+  echo "   · 或加上管理员密码：sudo labprotect-bind $ADDR ${ROOM:-机房1} --password <密码>"
+fi
+
+[ -n "$ROOM" ] || ROOM="机房1"
+echo "  功能室：$ROOM"
+
+echo
+echo "== 4/4 写配置并重启客户端 =="
+# 先备份，别把还能用的旧配置直接冲掉
+[ -f "$CONF" ] && cp -f "$CONF" "${CONF}.bak.$(date +%s)" 2>/dev/null
+mkdir -p "$(dirname "$CONF")"
+cat > "$CONF" <<EOF
+{"server": "${BASE}", "room": "${ROOM}", "secret": "${SECRET}"}
+EOF
+chmod 600 "$CONF" 2>/dev/null || true
+C_OK "已写入 $CONF"
+
+if [ -n "$AUTHH" ]; then
+  mkdir -p /var/.labprotect 2>/dev/null
+  printf '%s' "$AUTHH" > /var/.labprotect/auth 2>/dev/null
+  chmod 600 /var/.labprotect/auth 2>/dev/null || true
+  C_OK "已写入解冻/关机口令校验值"
+fi
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl enable labprotect-agent >/dev/null 2>&1 || true
+  systemctl restart labprotect-agent >/dev/null 2>&1 || true
+  sleep 3
+  ST=$(systemctl is-active labprotect-agent 2>/dev/null)
+  if [ "$ST" = "active" ]; then
+    C_OK "客户端服务已启动（active）"
+  else
+    C_WARN "客户端服务状态：${ST:-未知}"
+    journalctl -u labprotect-agent -n 15 --no-pager 2>/dev/null | tail -15
+  fi
+else
+  C_WARN "当前环境没有 systemd，配置已保存但服务未启动（真机上会自动启动）"
+fi
+
+echo
+echo "== 结果 =="
+cat "$CONF"; echo
+if [ -f /var/.labprotect/last_error ]; then
+  echo "客户端记录的最近一次问题："
+  cat /var/.labprotect/last_error
+fi
+echo
+echo "接下来：在管理端「机器管理」页找本机（$(hostname)），应能看到它上线。"
+echo "若还是看不到，运行：sudo labprotect-doctor  把输出发出来。"

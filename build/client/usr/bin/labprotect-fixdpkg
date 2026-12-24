@@ -1,0 +1,106 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# ==============================================================
+#  机房还原客户端 —— 卸载卡住时的一键解锁
+#
+#  现象：麒麟软件商店点「卸载」一直转圈，再点就提示
+#        "存在软件正在卸载，请稍后再试…"
+#  原因：上一次卸载的密码验证框在 dpkg 锁里没能弹出来（或被打断），
+#        dpkg 的锁没释放，包也可能停在 half-configured 状态。
+#
+#  用法：
+#    sudo labprotect-fixdpkg            # 清锁 + 修复包状态，只修不解
+#    sudo labprotect-fixdpkg --remove   # 清完顺手把客户端卸掉
+# ==============================================================
+set -u
+
+C_OK(){ echo -e "\033[32m[OK]\033[0m $*"; }
+C_WARN(){ echo -e "\033[33m[注意]\033[0m $*"; }
+C_ERR(){ echo -e "\033[31m[错误]\033[0m $*" >&2; }
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "请用 root 运行：sudo labprotect-fixdpkg"
+  exit 1
+fi
+
+DO_REMOVE=""
+ASSUME_YES=""
+for a in "$@"; do
+  case "$a" in
+    --remove) DO_REMOVE=1 ;;
+    -y|--yes) ASSUME_YES=1 ;;
+  esac
+done
+
+echo "== 检查是否有进程还占着 dpkg =="
+BUSY=""
+for pat in "labprotect-verify-gui" "labprotect-verify" "apt-get" "dpkg --configure" "ubuntu-drivers"; do
+  PIDS=$(pgrep -f "$pat" 2>/dev/null | grep -v "^$$\$" || true)
+  if [ -n "$PIDS" ]; then
+    BUSY="$BUSY $pat"
+    C_WARN "发现 $pat（PID: $(echo $PIDS | tr '\n' ' ')）"
+  fi
+done
+
+if [ -n "$BUSY" ]; then
+  echo
+  echo "这些进程会占着 dpkg 锁。一般卡住的就是密码验证窗口："
+  echo "  sudo pkill -9 -f labprotect-verify-gui"
+  echo "杀掉后再运行本命令。"
+  if [ -n "$ASSUME_YES" ]; then
+    ans=y
+  else
+    read -r -p "要现在自动结束这些进程并继续吗？[y/N] " ans || ans=n
+  fi
+  case "$ans" in
+    y|Y)
+      pkill -9 -f labprotect-verify-gui 2>/dev/null || true
+      pkill -9 -f labprotect-verify 2>/dev/null || true
+      C_OK "已结束卡住的验证进程"
+      sleep 1
+      ;;
+    *)
+      echo "已取消，未做任何改动。"
+      exit 1
+      ;;
+  esac
+fi
+
+echo
+echo "== 清理 dpkg / apt 锁 =="
+for f in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock \
+         /var/cache/apt/archives/lock /var/lib/apt/lists/lock; do
+  if [ -e "$f" ]; then
+    rm -f "$f" && C_OK "已删除 $f" || C_ERR "删不掉 $f"
+  fi
+done
+
+echo
+echo "== 修复未完成的安装/卸载 =="
+if dpkg --configure -a; then
+  C_OK "dpkg 状态已修复"
+else
+  C_ERR "dpkg --configure -a 仍然报错，请把上面的输出发出来"
+fi
+
+echo
+echo "== 当前包状态 =="
+dpkg -l | grep -i labprotect || echo "（没有查到 labprotect 相关包）"
+
+if [ -n "$DO_REMOVE" ]; then
+  echo
+  echo "== 卸载客户端（跳过二次密码，锁已清）=="
+  if LABPROTECT_UNINSTALL_FLAG=/dev/null DEBIAN_FRONTEND=noninteractive \
+       dpkg -r labprotect-client 2>&1 || dpkg --purge labprotect-client 2>&1; then
+    C_OK "客户端已卸载"
+    echo "如需连配置与还原点一起清除：sudo dpkg --purge labprotect-client"
+  else
+    C_ERR "卸载仍然失败，请把上面的输出发出来"
+    exit 1
+  fi
+else
+  echo
+  C_OK "锁已释放，现在可以回到软件商店重新点「卸载」了"
+  echo "（命令行一步到位：sudo labprotect-fixdpkg --remove）"
+fi

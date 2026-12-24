@@ -1,0 +1,70 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# ==============================================================
+#  机房还原客户端 - 受密码保护的卸载程序
+#  用法：
+#    sudo labprotect-uninstall            # 交互输入管理密码
+#    sudo labprotect-uninstall --purge    # 彻底清除（含还原点）
+#  密码校验通过后执行 apt purge，卸载过程中不再重复询问。
+#  由管理端远程下发卸载时，客户端会先校验管理端传来的密码。
+# ==============================================================
+set -o pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "请用 root 运行：sudo labprotect-uninstall"
+  exit 1
+fi
+
+C_OK(){ echo -e "\033[32m[OK]\033[0m $*"; }
+C_ERR(){ echo -e "\033[31m[错误]\033[0m $*" >&2; }
+
+echo "== 机房还原客户端卸载 =="
+echo "该操作会移除开机还原与教学管控功能，需要管理密码确认。"
+echo "如只是临时维护，请在管理端点「解冻」而不是卸载。"
+echo
+
+VERIFY=/opt/labprotect/adminverify.py
+[ -f "$VERIFY" ] || VERIFY=$(command -v labprotect-verify 2>/dev/null)
+if [ -z "$VERIFY" ] || [ ! -f "$VERIFY" ]; then
+  C_ERR "找不到密码校验程序，已取消卸载。"
+  exit 1
+fi
+
+FLAG=$(mktemp /run/labprotect-uninstall.XXXXXX 2>/dev/null || mktemp /tmp/labprotect-uninstall.XXXXXX)
+rm -f "$FLAG"
+export LABPROTECT_UNINSTALL_FLAG="$FLAG"
+# prerm 防卸载检查认固定授权文件（/run 是 tmpfs，重启自动失效；30 分钟内有效）
+AUTH=/run/labprotect-uninstall.auth
+
+if ! python3 "$VERIFY" --flag "$FLAG"; then
+  C_ERR "密码校验未通过，卸载已取消。"
+  exit 1
+fi
+C_OK "密码校验通过"
+rm -f "$AUTH"
+if ! ( echo "ok $(date +%s)" > "$AUTH" && chmod 600 "$AUTH" ); then
+  C_ERR "无法写入卸载授权标记 /run/labprotect-uninstall.auth，已取消卸载。"
+  exit 1
+fi
+
+PURGE=""
+for a in "$@"; do
+  [ "$a" = "--purge" ] && PURGE="--purge"
+done
+
+echo "==> 正在卸载..."
+if [ -n "$PURGE" ]; then
+  DEBIAN_FRONTEND=noninteractive apt-get purge -y labprotect-client
+else
+  DEBIAN_FRONTEND=noninteractive apt-get remove -y labprotect-client
+fi
+rc=$?
+
+rm -f "$FLAG" "$AUTH"
+if [ $rc -eq 0 ]; then
+  C_OK "卸载完成"
+else
+  C_ERR "卸载返回码 $rc，请检查 apt 输出"
+fi
+exit $rc

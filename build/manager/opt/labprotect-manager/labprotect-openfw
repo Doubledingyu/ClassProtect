@@ -1,0 +1,457 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# ==============================================================
+#  机房还原 —— 防火墙放行工具（麒麟安全中心 KSC / firewalld / ufw 通吃）
+#
+#  背景：银河麒麟 V10 自带「麒麟安全中心」，它在 iptables 里插了一套
+#        KSC_PUBLIC_OUTPUT / KSC_PUBLIC_INPUT 之类的链，链末是 -j DROP。
+#        这不是 firewalld 也不是 ufw，所以以前只看 systemctl 状态的检查
+#        会报「防火墙未启用」，而实际出站 TCP 全被丢掉（ping 也不通）。
+#
+#  用法：
+#      sudo labprotect-openfw check      # 只检查，不改
+#      sudo labprotect-openfw open       # 放行本程序需要的端口
+#      sudo labprotect-openfw close      # 撤销本程序加的规则
+#      sudo labprotect-openfw open --icmp        # 顺带放行 ping
+#      sudo labprotect-openfw open --persist     # 装开机自愈服务（推荐）
+#
+#  端口：主服务 8600/tcp，发现 8601/tcp + 8601/udp（可用环境变量覆盖）
+# ==============================================================
+set -u
+
+P_MAIN="${LABPROTECT_PORT:-8600}"
+P_DISC="${LABPROTECT_DISCOVER_PORT:-8601}"
+PORTSPEC_TCP=("$P_MAIN" "$P_DISC")
+PORTSPEC_UDP=("$P_DISC")
+
+ACTION="${1:-check}"
+shift 2>/dev/null || true
+WANT_ICMP=0
+PERSIST=0
+SRV_ARG=""
+QUIET=0
+for a in "$@"; do
+  case "$a" in
+    --icmp)    WANT_ICMP=1 ;;
+    --persist) PERSIST=1 ;;
+    --quiet|-q) QUIET=1 ;;
+    -*) ;;
+    *) [ -z "$SRV_ARG" ] && SRV_ARG="$a" ;;
+  esac
+done
+
+say() { [ "$QUIET" = "1" ] || echo "$*"; }
+err() { echo "$*" >&2; }
+
+if [ "$(id -u)" != "0" ]; then
+  err "需要 root：sudo $0 $ACTION"
+  exit 1
+fi
+if ! command -v iptables >/dev/null 2>&1; then
+  err "本机没有 iptables 命令，无法处理。"
+  exit 2
+fi
+
+# ---------- 找出被 INPUT / OUTPUT 引用到的自定义链 ----------
+# 只认三类：KSC_*（麒麟安全中心）、*FIREWALL*、*firewall*。
+# 其它自定义链（DOCKER-USER、KUBE-*）不碰，只提示。
+chain_refs() {              # $1 = INPUT | OUTPUT
+  iptables -S "$1" 2>/dev/null \
+    | sed -n "s/^-A $1 .*-j \([A-Za-z0-9_-]*\).*$/\1/p" \
+    | grep -vE '^(ACCEPT|DROP|REJECT|RETURN|LOG|MASQUERADE|DNAT|SNAT|MARK|NOTRACK)$' \
+    | sort -u
+}
+
+AUTO_CHAINS=()      # 会被自动处理的链
+FOREIGN_CHAINS=()   # 需要人工确认的链
+
+# 链名不会含空格，直接按空白切分最稳；刻意不用 <() / mapfile，
+# 它们在部分麒麟环境（/dev/fd 被裁剪）里会报「没有那个文件或目录」。
+for dir in INPUT OUTPUT; do
+  for ch in $(chain_refs "$dir"); do
+    case "$ch" in
+      KSC_*|*FIREWALL*|*firewall*) AUTO_CHAINS+=("$ch") ;;
+      *)                           FOREIGN_CHAINS+=("$ch") ;;
+    esac
+  done
+done
+
+# 去重（保持顺序）
+_dedupe() {         # 入参：数组元素；输出：逐行去重结果
+  local seen=" "
+  local x
+  for x in "$@"; do
+    case "$seen" in
+      *" $x "*) continue ;;
+    esac
+    seen="$seen$x "
+    printf '%s\n' "$x"
+  done
+}
+if [ "${#AUTO_CHAINS[@]}" -gt 1 ]; then
+  _tmp=()
+  while IFS= read -r _l; do [ -n "$_l" ] && _tmp+=("$_l"); done <<<"$(_dedupe "${AUTO_CHAINS[@]}")"
+  AUTO_CHAINS=("${_tmp[@]}")
+fi
+if [ "${#FOREIGN_CHAINS[@]}" -gt 1 ]; then
+  _tmp=()
+  while IFS= read -r _l; do [ -n "$_l" ] && _tmp+=("$_l"); done <<<"$(_dedupe "${FOREIGN_CHAINS[@]}")"
+  FOREIGN_CHAINS=("${_tmp[@]}")
+fi
+
+# ---------- 判断某条链是不是「末端丢弃」 ----------
+chain_ends_drop() {
+  local ch="$1" last
+  last=$(iptables -S "$ch" 2>/dev/null | tail -1)
+  case "$last" in
+    *"-j DROP"*|*"-j REJECT"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# ---------- 某端口在某链里是否已放行 ----------
+rule_exists() {             # $1 链  $2 proto  $3 port
+  iptables -C "$1" -p "$2" --dport "$3" -j ACCEPT >/dev/null 2>&1
+}
+
+# ---------- 检查 ----------
+do_check() {
+  say "机房还原 防火墙检查  $(date '+%Y-%m-%d %H:%M:%S')"
+  say ""
+  say "== 0. 本机端口监听（管理端必须看到 8600 在听） =="
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnp 2>/dev/null | grep -E ":$P_MAIN\b|:$P_DISC\b" | sed 's/^/   /' \
+      || say "   没有进程监听 $P_MAIN/$P_DISC（管理端没启动？）"
+    ss -lunp 2>/dev/null | grep -E ":$P_DISC\b" | sed 's/^/   /'
+  else
+    say "   本机没有 ss 命令，跳过"
+  fi
+
+  say ""
+  say "== 1. 系统防火墙服务 =="
+  for svc in firewalld ufw iptables ksc-defender-init; do
+    st=$(systemctl is-active "$svc" 2>/dev/null || true)
+    [ -n "$st" ] && [ "$st" != "inactive" ] && say "   $svc: $st"
+  done
+  ks=$(systemctl is-active ksc-defender-init 2>/dev/null || echo inactive)
+  [ "$ks" = "inactive" ] && say "   （麒麟安全中心 ksc-defender-init 未运行，但它留下的 iptables 链可能仍在生效）"
+
+  say ""
+  say "== 2. iptables 自定义链 =="
+  if [ "${#AUTO_CHAINS[@]}" -eq 0 ] && [ "${#FOREIGN_CHAINS[@]}" -eq 0 ]; then
+    say "   没有自定义链挂在 INPUT/OUTPUT 上（出站应不受限）"
+  fi
+  for ch in "${AUTO_CHAINS[@]:-}"; do
+    [ -n "$ch" ] || continue
+    if chain_ends_drop "$ch"; then
+      say "   [$ch] 末条规则是 DROP/REJECT  → 该方向默认拒绝"
+    else
+      say "   [$ch] 末条不是 DROP，方向放行"
+    fi
+    for p in "${PORTSPEC_TCP[@]}"; do
+      rule_exists "$ch" tcp "$p" \
+        && say "        tcp/$p  已放行" \
+        || say "        tcp/$p  未放行"
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      rule_exists "$ch" udp "$p" \
+        && say "        udp/$p  已放行" \
+        || say "        udp/$p  未放行"
+    done
+  done
+  for ch in "${FOREIGN_CHAINS[@]:-}"; do
+    [ -n "$ch" ] || continue
+    say "   [$ch] 非麒麟链，未自动处理，请人工确认（例如容器/虚拟化自己管的链）"
+  done
+
+  say ""
+  say "== 3. 系统主链（真正决定通不通的地方） =="
+  MAIN_OK=1
+  for ch in OUTPUT INPUT; do
+    for p in "${PORTSPEC_TCP[@]}"; do
+      main_rule_exists "$ch" tcp dport "$p" || MAIN_OK=0
+      main_rule_exists "$ch" tcp sport "$p" || MAIN_OK=0
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      main_rule_exists "$ch" udp dport "$p" || MAIN_OK=0
+      main_rule_exists "$ch" udp sport "$p" || MAIN_OK=0
+    done
+  done
+  if [ "$MAIN_OK" = "1" ]; then
+    say "   主链已有本程序的放行规则（优先级高于任何自定义链）"
+  else
+    say "   主链没有本程序的放行规则 -> 自定义链里的 DROP 会照常生效"
+  fi
+
+  say ""
+  say "== 4. 出站是不是「按端口白名单」拦的（通用判据） =="
+  _gw=$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')
+  if [ -n "$_gw" ] && [ -x /usr/bin/python3 ]; then
+    /usr/bin/python3 - "$_gw" <<'PROBE' | sed 's/^/   /'
+import socket, sys
+gw = sys.argv[1]
+def probe(port):
+    s = socket.socket(); s.settimeout(1.2)
+    try:
+        s.connect((gw, port)); return True
+    except Exception:
+        return False
+    finally:
+        s.close()
+a, b, c = probe(80), probe(443), probe(8080)
+print("网关 %s 80=%s 443=%s 8080=%s" % (gw,
+      "通" if a else "超时", "通" if b else "超时", "通" if c else "超时"))
+if (a or b) and not c:
+    print("结论 放行 80/443、丢弃 8080，这是按端口的白名单，不是按软件")
+    print("     所以本程序的 8600/8601 会被同样丢弃，与是谁在发包无关")
+elif not a and not b and not c:
+    print("结论 连 80/443 都不通，是整机断网或全局丢弃")
+else:
+    print("结论 没看到端口白名单特征，可能是别的策略或本来就没限制")
+PROBE
+  else
+    say "   取不到默认网关或缺少 python3，跳过实测"
+  fi
+
+  say ""
+  say "== 5. 结论 =="
+  need=0
+  for ch in "${AUTO_CHAINS[@]:-}"; do
+    [ -n "$ch" ] || continue
+    for p in "${PORTSPEC_TCP[@]}"; do
+      rule_exists "$ch" tcp "$p" || need=1
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      rule_exists "$ch" udp "$p" || need=1
+    done
+  done
+  if [ "$MAIN_OK" = "1" ]; then
+    say "   本程序端口已在主链放行，出站不受安全中心影响。"
+  elif [ "$need" = "0" ] && [ "${#AUTO_CHAINS[@]}" -gt 0 ]; then
+    say "   只在安全中心自己的链里放行了，它一重建就失效。建议改主链："
+    say "       sudo $0 open --persist"
+  else
+    say "   有端口没放行。执行：sudo $0 open --persist"
+  fi
+}
+
+# ---------- 放行（主链头部，最高优先级） ----------
+# 麒麟安全中心 KSC_PUBLIC_OUTPUT / KSC_PUBLIC_INPUT 是「按端口白名单」的策略：
+# 只放 80/443/53，其他端口一律末条 DROP。它不管是谁发的包，所以浏览器能用、
+# 我们的 8600/8601 一律被丢。往它自己的链里插规则有两个坑：
+#   1) 安全中心被点开一次或重启后会重建链，我们的规则被冲掉；
+#   2) 链里前置的 DROP 可能排在我们插入位置之前。
+# 因此直接插到系统主链第 1 条：iptables 顺序匹配，主链先 ACCEPT 就再也不会
+# 走到后面的自定义链，安全中心怎么重建都不影响我们。
+main_rule_exists() {        # $1 链  $2 proto  $3 dport|sport  $4 端口
+  iptables -C "$1" -p "$2" "--$3" "$4" -j ACCEPT >/dev/null 2>&1
+}
+
+add_main() {                # $1 链 $2 proto $3 dport|sport $4 端口
+  local ch="$1" proto="$2" dir="$3" port="$4"
+  main_rule_exists "$ch" "$proto" "$dir" "$port" && return 0
+  iptables -I "$ch" 1 -p "$proto" "--$dir" "$port" -j ACCEPT >/dev/null 2>&1 \
+    && { say "   主链放行 $ch $proto/$dir $port"; CHANGED=1; } \
+    || err "   主链放行失败 $ch $proto/$dir $port"
+}
+
+do_open_main() {
+  local ch p
+  for ch in OUTPUT INPUT; do
+    for p in "${PORTSPEC_TCP[@]}"; do
+      add_main "$ch" tcp dport "$p"
+      add_main "$ch" tcp sport "$p"
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      add_main "$ch" udp dport "$p"
+      add_main "$ch" udp sport "$p"
+    done
+  done
+  if [ "$WANT_ICMP" = "1" ]; then
+    for ch in OUTPUT INPUT; do
+      iptables -C "$ch" -p icmp -j ACCEPT >/dev/null 2>&1 \
+        || { iptables -I "$ch" 1 -p icmp -j ACCEPT >/dev/null 2>&1 \
+             && { say "   主链放行 $ch icmp"; CHANGED=1; }; }
+    done
+  fi
+}
+
+# ---------- 放行（自定义链，兜底） ----------
+add_one() {                 # $1 链 $2 proto $3 port
+  local ch="$1" proto="$2" port="$3"
+  rule_exists "$ch" "$proto" "$port" && return 0
+  iptables -I "$ch" 1 -p "$proto" --dport "$port" -j ACCEPT >/dev/null 2>&1 \
+    && { say "   放行 $ch  $proto/$port"; CHANGED=1; } \
+    || err "   放行失败 $ch $proto/$port"
+}
+
+do_open() {
+  CHANGED=0
+  do_open_main
+  if [ "${#AUTO_CHAINS[@]}" -eq 0 ]; then
+    say "没有需要处理的自定义链（主链已放行即可）。"
+  fi
+  for ch in "${AUTO_CHAINS[@]:-}"; do
+    [ -n "$ch" ] || continue
+    for p in "${PORTSPEC_TCP[@]}"; do add_one "$ch" tcp "$p"; done
+    for p in "${PORTSPEC_UDP[@]}"; do add_one "$ch" udp "$p"; done
+    if [ "$WANT_ICMP" = "1" ]; then
+      iptables -C "$ch" -p icmp -j ACCEPT >/dev/null 2>&1 \
+        || { iptables -I "$ch" 1 -p icmp -j ACCEPT >/dev/null 2>&1 \
+             && { say "   放行 $ch  icmp"; CHANGED=1; }; }
+    fi
+  done
+
+  # firewalld / ufw 也一并处理（有些机器两个都在）
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    c=0
+    for spec in "${P_MAIN}/tcp" "${P_DISC}/tcp" "${P_DISC}/udp"; do
+      firewall-cmd --query-port="$spec" >/dev/null 2>&1 \
+        || { firewall-cmd --permanent --add-port="$spec" >/dev/null 2>&1 && c=1; }
+    done
+    [ "$c" = "1" ] && { firewall-cmd --reload >/dev/null 2>&1; say "   firewalld 已放行"; CHANGED=1; }
+  fi
+  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    for spec in "${P_MAIN}/tcp" "${P_DISC}/tcp" "${P_DISC}/udp"; do
+      ufw allow "$spec" >/dev/null 2>&1 || true
+    done
+    say "   ufw 已放行"
+  fi
+
+  if [ "${CHANGED:-0}" = "0" ]; then
+    say "端口本来就是放行的，无需改动。"
+  fi
+
+  if [ "$PERSIST" = "1" ]; then
+    install_persist
+  fi
+  say ""
+  [ "$QUIET" = "1" ] || do_verify "$1"
+}
+
+# ---------- 撤销 ----------
+do_close() {
+  for ch in "${AUTO_CHAINS[@]:-}"; do
+    [ -n "$ch" ] || continue
+    for p in "${PORTSPEC_TCP[@]}"; do
+      while rule_exists "$ch" tcp "$p"; do
+        iptables -D "$ch" -p tcp --dport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      while rule_exists "$ch" udp "$p"; do
+        iptables -D "$ch" -p udp --dport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+    done
+  done
+  local ch p
+  for ch in OUTPUT INPUT; do
+    for p in "${PORTSPEC_TCP[@]}"; do
+      while main_rule_exists "$ch" tcp dport "$p"; do
+        iptables -D "$ch" -p tcp --dport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+      while main_rule_exists "$ch" tcp sport "$p"; do
+        iptables -D "$ch" -p tcp --sport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+    done
+    for p in "${PORTSPEC_UDP[@]}"; do
+      while main_rule_exists "$ch" udp dport "$p"; do
+        iptables -D "$ch" -p udp --dport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+      while main_rule_exists "$ch" udp sport "$p"; do
+        iptables -D "$ch" -p udp --sport "$p" -j ACCEPT >/dev/null 2>&1 || break
+      done
+    done
+  done
+  say "已撤销本程序加的放行规则（含主链）。"
+  # 只撤自己的开机单元：管理端和客户端同机双装时各用各的单元，不能互删
+  local u; u=$(fw_unit)
+  systemctl disable --now "$u" >/dev/null 2>&1 || true
+  rm -f "/etc/systemd/system/$u" 2>/dev/null || true
+  systemctl daemon-reload >/dev/null 2>&1 || true
+}
+
+# 开机自愈单元名按"谁在运行"区分：客户端 /usr/bin/labprotect-openfw 用
+# labprotect-fw.service；管理端 /opt/labprotect-manager/labprotect-openfw 用
+# labprotect-manager-fw.service。以前两边共用一个文件名，教师机双装时
+# 后装的会把前装的 ExecStart 覆盖掉——卸掉客户端后管理端的开机放行就断了。
+fw_unit() {
+  local self
+  self=$(readlink -f "$0" 2>/dev/null || echo "$0")
+  case "$self" in
+    *labprotect-manager*) printf 'labprotect-manager-fw.service\n' ;;
+    *)                    printf 'labprotect-fw.service\n' ;;
+  esac
+}
+
+# ---------- 开机自愈 ----------
+# 麒麟安全中心在重启/被点开一次后会重建链，所以要有个开机补规则的单元。
+install_persist() {
+  local self unit; self=$(readlink -f "$0"); unit=$(fw_unit)
+  cat >"/etc/systemd/system/$unit" <<EOF
+[Unit]
+Description=机房还原 防火墙放行（对齐麒麟安全中心链）
+After=network-online.target ksc-defender-init.service firewalld.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sleep 3
+ExecStart=$self open --quiet
+ExecStartPost=$self check --quiet
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  systemctl enable "$unit" >/dev/null 2>&1 || true
+  say "   已安装开机自愈服务 $unit"
+}
+
+# ---------- 验证 ----------
+do_verify() {
+  local srv="${1:-}"
+  if [ -z "$srv" ]; then
+    if [ -f /etc/labprotect.conf ]; then
+      srv=$(/usr/bin/python3 -c "
+import json
+try:
+    d=json.load(open('/etc/labprotect.conf'))
+    s=(d.get('server') or '').split('//')[-1].split('/')[0]
+    print(s.split(':')[0] if s and '--' not in s else '')
+except Exception:
+    print('')
+" 2>/dev/null)
+    fi
+  fi
+  if [ -z "$srv" ]; then
+    say "没有可验证的管理端地址（可执行：sudo $0 open 10.10.104.51）"
+    return
+  fi
+  say "验证到管理端 $srv:$P_MAIN ..."
+  if command -v ping >/dev/null 2>&1; then
+    ping -c 1 -W 1 "$srv" >/dev/null 2>&1 \
+      && say "   ping 通" || say "   ping 不通（ICMP 可能仍被拦，不影响 TCP，可加 --icmp）"
+  fi
+  /usr/bin/python3 - "$srv" "$P_MAIN" <<'PY' 2>/dev/null
+import socket, sys
+h, p = sys.argv[1], int(sys.argv[2])
+s = socket.socket(); s.settimeout(4)
+try:
+    s.connect((h, p)); print("   TCP %s:%d 通" % (h, p))
+except Exception as e:
+    print("   TCP %s:%d 不通：%s" % (h, p, e))
+finally:
+    s.close()
+PY
+}
+
+case "$ACTION" in
+  check)   do_check ;;
+  open)    do_open "$SRV_ARG" ;;
+  close)   do_close ;;
+  *)       err "用法: $0 {check|open|close} [管理端地址] [--icmp] [--persist]"; exit 3 ;;
+esac
+exit 0

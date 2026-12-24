@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+"""机房还原客户端 - 配置工具
+
+推荐用法（不用记地址、不用输密码，装完 deb 会自动跑一次）：
+  sudo labprotect-setup --auto          # 自动发现管理端并完成配置
+  sudo labprotect-setup --auto --room 机房2
+  sudo labprotect-setup --auto --server 10.10.104.51:8600
+
+其他用法：
+  sudo labprotect-setup --status        # 查看当前配置与服务状态
+  sudo labprotect-setup --set-password  # 只更新本机解冻/关机校验口令
+  sudo labprotect-setup <地址> <功能室> <管理员密码> [安装密钥]   # 旧版手工方式
+"""
+import getpass
+import hashlib
+import json
+import os
+import platform
+import socket
+import subprocess
+import sys
+import time
+
+CONF = os.environ.get("LABPROTECT_CONF", "/etc/labprotect.conf")
+AUTH = os.environ.get("LABPROTECT_AUTH", "/var/.labprotect/auth")
+BAKED = ["/opt/labprotect/client-defaults.json", "/etc/labprotect-defaults.json"]
+STATE = "/var/.labprotect/state.json"
+SALT = b"labprotect2026"      # 必须与 common/security.py 中 SALT 一致
+ROUNDS = 120000               # 必须与 common/security.py 中 PBKDF2_ROUNDS 一致
+QUIET = False
+# 提示语里要写到端口号；之前漏了这行定义，配置程序一走到提示分支就
+# NameError 崩溃（现场："配置程序返回码 1"）。
+DISCOVER_PORT_SAFE = int(os.environ.get("LABPROTECT_DISCOVER_PORT", "8601"))
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, "/opt/labprotect")
+try:
+    import labprotect_discover as disc
+except Exception:                                    # 极端情况下退化为不能自动发现
+    disc = None
+
+
+def c(t, color="36"):
+    if not QUIET:
+        print(f"\033[{color}m{t}\033[0m")
+
+
+def say(t):
+    if not QUIET:
+        print(t)
+
+
+def run(cmd, timeout=20):
+    """systemctl/daemon-reload 在 dbus 异常时会卡住，必须设超时，否则安装流程会吊死。"""
+    try:
+        return subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        class _R:
+            stdout = ""
+            stderr = "timeout"
+            returncode = 124
+        return _R()
+
+
+def read_conf():
+    try:
+        return json.load(open(CONF))
+    except Exception:
+        return {}
+
+
+def write_conf(d):
+    """写配置文件，成功返回 True。chmod 失败不算失败（有些系统/目录不允许改权限）。"""
+    try:
+        os.makedirs(os.path.dirname(CONF), exist_ok=True)
+        with open(CONF, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+    except Exception as e:
+        QUIET or c("[错误] 写 %s 失败：%s" % (CONF, e), "31")
+        return False
+    try:
+        os.chmod(CONF, 0o600)
+    except Exception:
+        pass
+    return True
+
+
+def has_systemd():
+    """容器/救援模式下可能没有 systemd，需要降级提示而不是报错"""
+    try:
+        return os.path.isdir("/run/systemd/system")
+    except Exception:
+        return False
+
+
+def auth_hash(password):
+    """PBKDF2 哈希，格式与 common/security.make_hash 完全一致（客户端做常量比对）"""
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), SALT, ROUNDS)
+    return f"pbkdf2${ROUNDS}${SALT.hex()}${dk.hex()}"
+
+
+def write_auth(value):
+    os.makedirs(os.path.dirname(AUTH), exist_ok=True)
+    os.chmod(os.path.dirname(AUTH), 0o700)
+    with open(AUTH, "w") as f:
+        f.write(value)
+    os.chmod(AUTH, 0o600)
+
+
+def show_status():
+    conf = read_conf()
+    c("== 机房还原客户端状态 ==", "36")
+    print(f"  管理端地址 : {conf.get('server', '(未配置)')}")
+    print(f"  功能室     : {conf.get('room', '(未配置)')}")
+    print(f"  安装密钥   : {'已配置' if conf.get('secret') else '(未配置)'}")
+    print(f"  密码校验   : {'已写入' if os.path.exists(AUTH) else '(未写入)'}")
+    if os.path.exists(STATE):
+        try:
+            s = json.load(open(STATE))
+            print(f"  冻结状态   : {'❄ 冻结中' if s.get('frozen') else '解冻'}")
+            print(f"  活动还原点 : {s.get('baseline_time', '-')}")
+        except Exception:
+            print("  冻结状态   : 状态文件损坏")
+    else:
+        print("  冻结状态   : 未初始化（首次冻结时自动建还原点）")
+    if has_systemd():
+        r = run("systemctl is-active labprotect-agent 2>/dev/null")
+        print(f"  服务状态   : {r.stdout.strip() or '未知'}")
+        r = run("systemctl is-enabled labprotect-agent 2>/dev/null")
+        print(f"  开机自启   : {r.stdout.strip() or '未知'}")
+    else:
+        print("  服务状态   : 当前环境无 systemd（容器/救援模式），配置已就绪")
+
+
+def http_post_json(url, payload, timeout=6):
+    """不依赖 requests，避免新装系统缺 python3-requests 就配不上。"""
+    import urllib.request
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def http_get_json(url, headers=None, timeout=6):
+    import urllib.request
+    req = urllib.request.Request(url, headers=headers or {})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def fetch_secret(server, password):
+    """用管理员密码登录管理端，换取客户端安装密钥（旧方式）。"""
+    try:
+        r = http_post_json(f"{server}/api/login", {"password": password})
+    except Exception as e:
+        c(f"[警告] 登录请求失败：{e}", "33")
+        return None, None
+    if not r.get("ok"):
+        c("[错误] 管理员密码不正确，无法自动获取安装密钥", "31")
+        return None, None
+    tok = r.get("token")
+    try:
+        s = http_get_json(f"{server}/api/client_secret",
+                          {"Authorization": "Bearer " + tok})
+    except Exception as e:
+        c(f"[警告] 获取安装密钥失败：{e}", "33")
+        return None, None
+    return s.get("secret"), (auth_hash(password) if password else None)
+
+
+def _host_of(url):
+    return url.split("//", 1)[-1].split(":")[0].split("/")[0]
+
+
+def _port_of(url):
+    tail = url.split("//", 1)[-1]
+    if ":" in tail:
+        try:
+            return int(tail.split(":")[1].split("/")[0])
+        except Exception:
+            pass
+    return 8600
+
+
+def reachable(server, timeout=3):
+    if disc is not None:
+        return disc.http_discover(_host_of(server), _port_of(server), timeout) is not None
+    try:
+        http_get_json(server + "/api/health", timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
+def load_baked():
+    """随包下发的默认配置（把整机房配置打包时的产物）。"""
+    for p in BAKED:
+        try:
+            d = json.load(open(p))
+            if d.get("server"):
+                d["via"] = "baked"
+                return d
+        except Exception:
+            continue
+    return None
+
+
+def finish(server, room, secret, ahash, password=None, restart=True):
+    """写配置 → 起服务 → 自检。
+
+    这里的每一步都做了容错：只要配置本身写成功了，就不该因为"顺手设个权限"
+    失败而整体崩掉——现场就是被这种非关键步骤的异常打断，老师看到的是
+    "配置程序返回码 1"，完全看不出真正原因。
+    """
+    c(f"==> 配置学生机 → {server} / {room}", "36")
+    if not write_conf({"server": server, "room": room, "secret": secret}):
+        c("[错误] 配置文件写入失败（检查 %s 所在目录的权限）" % CONF, "31")
+        return 5
+    try:
+        os.makedirs(os.path.dirname(AUTH), exist_ok=True)
+        os.chmod(os.path.dirname(AUTH), 0o700)
+    except Exception as e:
+        c("[提示] 口令目录权限设置跳过（%s），不影响连接管理端" % e.__class__.__name__, "33")
+    if ahash:
+        write_auth(ahash)
+        c("[OK] 配置文件与解冻口令校验已写入（权限 600）", "32")
+    elif password:
+        write_auth(auth_hash(password))
+        c("[OK] 配置文件与解冻口令校验已写入（权限 600）", "32")
+    else:
+        c("[提示] 未取得口令哈希，关机/解冻等危险指令会被拒绝。"
+          "可稍后执行：sudo labprotect-setup --set-password", "33")
+
+    if not restart or os.environ.get("LABPROTECT_SKIP_SERVICE") == "1":
+        return 0
+    if not has_systemd():
+        c("[提示] 当前环境无 systemd，服务未启动（真实机器上会自动启动）", "33")
+        return 0
+    run("systemctl daemon-reload")
+    run("systemctl enable labprotect-agent >/dev/null 2>&1")
+    run("systemctl restart labprotect-agent")
+    time.sleep(2)
+    act = run("systemctl is-active labprotect-agent").stdout.strip()
+    if act == "active":
+        c("[OK] 客户端服务已启动", "32")
+    else:
+        c(f"[警告] 服务状态: {act or '未知'}，请执行 systemctl status labprotect-agent 排查", "33")
+    return 0
+
+
+def auto_configure(server=None, room=None, password=None, restart=True):
+    """不用地址、不用密码：自动发现管理端并完成配置。"""
+    c("== 机房还原客户端自动配置 ==", "36")
+    cands = []
+    if server:
+        if not server.startswith("http"):
+            server = "http://" + server
+        d = None
+        if disc is not None:
+            _host, _port = _host_of(server), _port_of(server)
+            c("正在确认你填写的地址：%s:%d ..." % (_host, _port), "36")
+            d, why = disc.probe_detail(_host, _port, 3.0)
+            if d:
+                c("[OK] 地址可用：%s" % d.get("server"), "32")
+            else:
+                # 最常见的原因是端口不对：管理端主端口可能被改成了 8600 以外的值，
+                # 而手动输入只写了 IP（默认按 8600 试）。这里自动再找一遍。
+                c("[提示] %s:%d 没有连上：%s" % (_host, _port, why), "33")
+                c("       正在自动搜索管理端（可能不在 %d 端口）..." % _port, "33")
+                for cand in disc.discover():
+                    if cand.get("server"):
+                        d = cand
+                        c("[OK] 自动找到：%s（来源 %s）"
+                          % (d.get("server"), d.get("via")), "32")
+                        break
+                if d is None:
+                    c("[提示] 也没搜到。请确认：", "33")
+                    c("       1) 管理端已打开，且顶部显示的地址带端口（形如 10.x.x.x:8600）", "33")
+                    c("       2) 学生机与管理端在同一个网段（对比两边的 IP 前三段）", "33")
+                    c("       3) 学生机能 ping 通管理端：ping <管理端IP>", "33")
+        d = d or {"server": server.rstrip("/"), "via": "manual"}
+        cands = [d]
+    else:
+        baked = load_baked()
+        if baked:
+            cands.append(baked)
+        if disc is not None:
+            say("正在查找管理端（本机 → 局域网广播 → 网段扫描）...")
+            for d in disc.discover():
+                if all(x.get("server") != d.get("server") for x in cands):
+                    cands.append(d)
+        else:
+            c("[错误] 缺少自动发现模块 labprotect_discover.py", "31")
+
+    if not cands:
+        c("[错误] 没有找到管理端。", "31")
+        c("       请确认：1) 管理端已启动；2) 本机与管理端在同一网段。", "33")
+        c("       也可直接指定：sudo labprotect-setup --auto --server <管理端IP>:8600", "33")
+        return 3
+
+    if len(cands) > 1:
+        # 一个网段里出现多个管理端（旧实例没关、或两台教师机）时，
+        # 必须让老师知道选了哪个，否则会连到错的那台还以为配置成功。
+        c("发现 %d 个管理端：" % len(cands), "33")
+        for _i, _d in enumerate(cands, 1):
+            c("   %d) %s  来源=%s" % (_i, _d.get("server"), _d.get("via", "?")), "33")
+        c("   将使用第一个可用的；如果不对，请关闭多余的管理端后重试。", "33")
+
+    best = None
+    for d in cands:
+        if d.get("secret"):
+            best = d
+            break
+    if best is None:
+        best = cands[0]
+
+    srv = best["server"].rstrip("/")
+    c(f"[OK] 找到管理端：{srv}（来源 {best.get('via', '?')}）", "32")
+    if not reachable(srv):
+        c("[警告] 管理端暂时不可达，配置仍会保存，网络恢复后自动重连", "33")
+
+    room_val = room or best.get("room_default") or "机房1"
+
+    secret = best.get("secret")
+    ahash = best.get("auth_hash")
+    if not secret and password:
+        secret, ahash2 = fetch_secret(srv, password)
+        ahash = ahash or ahash2
+    if not secret:
+        if best.get("auto") is False:
+            c("[错误] 管理端已关闭「客户端自动接入」，需要管理员密码才能完成配置", "31")
+            c("       请改用：sudo labprotect-setup --auto --server %s --password <管理员密码>"
+              % srv, "33")
+            return 4
+        # 自动接入是开着的，但这一轮没拿到凭据（广播被交换机拦、或管理端刚重启）。
+        # 地址本身是有效的，那就先把地址落下去 —— 客户端起来后会自己去要凭据。
+        # 以前这里直接 return 4 什么都不写，结果老师反复点「应用」也配不上。
+        c("[提示] 这一轮没拿到安装凭据，先把管理端地址保存下来", "33")
+        c("       客户端启动后会自动再取一次凭据；若一直取不到，请确认管理端已启动、"
+          "且未被防火墙拦住 %d 端口。" % DISCOVER_PORT_SAFE, "33")
+        rc = finish(srv, room_val, "", ahash, password, restart)
+        if rc:
+            return rc
+        c("\n[地址已保存] %s（功能室 %s）" % (srv, room_val), "32")
+        say("  下一步：管理端「机器管理」页应能看到本机；看不到就等 10 秒刷新。")
+        return 0
+    c("[OK] 已取得安装凭据，无需手动输入密码", "32")
+
+    rc = finish(srv, room_val, secret, ahash, password, restart)
+    if rc:
+        return rc
+
+    c("\n== 自检 ==", "36")
+    say(f"  主机名 : {socket.gethostname()}")
+    say(f"  系统   : {platform.platform()}")
+    say("  等待注册到管理端（约 5 秒）...")
+    time.sleep(5)
+    show_status()
+    say("\n在管理端「机器管理」页应能看到本机。")
+    return 0
+
+
+def setup(server, room, password, secret=None):
+    """旧版手工配置（保留兼容）。"""
+    if not server.startswith("http"):
+        server = "http://" + server
+    server = server.rstrip("/")
+    if reachable(server):
+        c("[OK] 管理端可达", "32")
+    else:
+        c("[警告] 管理端暂不可达，配置仍会保存，网络恢复后自动重连", "33")
+
+    ahash = None
+    if not secret:
+        secret, ahash = fetch_secret(server, password)
+    if not secret:
+        if not sys.stdin.isatty():
+            c("[错误] 无法自动获取安装密钥，且当前非交互环境", "31")
+            c("       推荐改用： sudo labprotect-setup --auto", "33")
+            return 1
+        c("可以手动粘贴安装密钥（管理端「设置」页 → 客户端安装密钥 → 显示）", "33")
+        secret = input("安装密钥: ").strip()
+    if not secret:
+        c("[错误] 安装密钥为空，注册会失败", "31")
+        return 1
+    c("[OK] 安装密钥已获取", "32")
+    return finish(server, room, secret, ahash, password)
+
+
+def set_password_only():
+    if not sys.stdin.isatty():
+        c("[错误] 需要在交互终端中运行", "31")
+        return 1
+    try:
+        pw = getpass.getpass("管理员密码（与管理端登录密码一致）: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        return 1
+    if not pw:
+        c("[错误] 口令不能为空", "31")
+        return 1
+    write_auth(auth_hash(pw))
+    c("[OK] 已更新本机解冻/关机校验口令", "32")
+    return 0
+
+
+def main():
+    global QUIET
+    args = list(sys.argv[1:])
+    if "--quiet" in args:
+        QUIET = True
+        args.remove("--quiet")
+    if not args:
+        if sys.stdin.isatty():
+            return auto_configure()
+        c("[错误] 当前不是交互终端，请用：sudo labprotect-setup --auto", "31")
+        return 1
+    if args[0] in ("--status", "-s", "status"):
+        show_status()
+        return 0
+    if args[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if args[0] in ("--set-password", "setpw"):
+        return set_password_only()
+
+    if args[0] == "--auto":
+        server = room = password = None
+        rest = args[1:]
+        i = 0
+        while i < len(rest):
+            if rest[i] in ("--server", "-S") and i + 1 < len(rest):
+                server = rest[i + 1]
+                i += 2
+            elif rest[i] in ("--room", "-R") and i + 1 < len(rest):
+                room = rest[i + 1]
+                i += 2
+            elif rest[i] in ("--password", "-P") and i + 1 < len(rest):
+                password = rest[i + 1]
+                i += 2
+            else:
+                i += 1
+        return auto_configure(server, room, password)
+
+    # 旧版：<地址> <功能室> <密码> [密钥]
+    if len(args) >= 3:
+        return setup(args[0], args[1], args[2], args[3] if len(args) > 3 else None)
+
+    if not sys.stdin.isatty():
+        c("[错误] 当前不是交互终端，请改用：sudo labprotect-setup --auto", "31")
+        return 1
+    c("== 机房还原客户端配置向导 ==", "36")
+    show_status()
+    print()
+    guess = ""
+    if disc is not None:
+        cands = disc.discover()
+        if cands:
+            guess = disc.pick_local_first(cands).get("server", "")
+    try:
+        server = input(f"管理端地址 [{guess or '自动发现'}]: ").strip() or guess
+        room = input("功能室名称 [机房1]: ").strip() or "机房1"
+    except (EOFError, KeyboardInterrupt):
+        c("\n[取消] 已放弃配置，原有配置未改动", "33")
+        return 1
+    if not server:
+        return auto_configure(None, room, None)
+    pw = getpass.getpass("管理员密码（可留空，走自动接入）: ").strip()
+    if not pw:
+        return auto_configure(server, room, None)
+    return setup(server, room, pw)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

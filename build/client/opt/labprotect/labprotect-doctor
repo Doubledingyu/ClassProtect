@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+"""机房还原 —— 学生机一键体检（labprotect-doctor）
+
+学生机"配好了但管理端看不到"，原因可能在这条链路的任何一环：
+配置文件 → 地址解析 → 网络可达 → 服务端接口 → 注册 → 心跳 → 服务进程。
+这个工具把每一环都实际跑一遍，输出可以直接发给维护人员。
+
+用法：
+    sudo labprotect-doctor            # 完整体检
+    sudo labprotect-doctor --no-write # 只检查，不尝试重新注册
+
+零第三方依赖，只用标准库。
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+CONF = os.environ.get("LABPROTECT_CONF", "/etc/labprotect.conf")
+TOKEN_FILE = os.environ.get("LABPROTECT_TOKEN_FILE", "/var/.labprotect/token")
+AGENT_PY = "/opt/labprotect/agent.py"
+
+
+def say(t=""):
+    print(t)
+
+
+def head(t):
+    say("")
+    say("=" * 64)
+    say(" " + t)
+    say("=" * 64)
+
+
+def run(cmd, timeout=8):
+    try:
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                           timeout=timeout)
+        return (p.stdout or "") + (p.stderr or "")
+    except Exception as e:
+        return "(执行失败: %s)" % e
+
+
+def http(method, url, body=None, timeout=6, headers=None):
+    """返回 (状态码, 响应文本, 错误说明)。不用 requests，避免缺包。"""
+    import urllib.error
+    import urllib.request
+    h = {"Content-Type": "application/json"}
+    h.update(headers or {})
+    data = body.encode() if isinstance(body, str) else body
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace"), ""
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace"), ""
+    except urllib.error.URLError as e:
+        return 0, "", str(e.reason)
+    except Exception as e:
+        return 0, "", "%s: %s" % (e.__class__.__name__, e)
+
+
+def local_ips():
+    out = []
+    try:
+        for line in run("ip -4 -o addr show 2>/dev/null").splitlines():
+            m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/(\d+)", line)
+            if m and not m.group(1).startswith("127."):
+                iface = line.split()[1] if len(line.split()) > 1 else "?"
+                out.append((m.group(1), m.group(2), iface))
+    except Exception:
+        pass
+    return out
+
+
+def main():
+    no_write = "--no-write" in sys.argv
+    verdict = []
+
+    head("一、本机环境")
+    say("主机名   : %s" % socket.gethostname())
+    say("系统     : %s" % (run("cat /etc/os-release 2>/dev/null | grep PRETTY_NAME").strip()
+                          or run("uname -sr").strip()))
+    ips = local_ips()
+    if ips:
+        for ip, pfx, iface in ips:
+            say("网卡地址 : %s/%s  (%s)" % (ip, pfx, iface))
+    else:
+        say("网卡地址 : !! 没检测到任何 IPv4 地址（网线没插好？）")
+        verdict.append("本机没有局域网 IP，先检查网线/网络配置")
+    gw = run("ip route 2>/dev/null | awk '/default/{print $3; exit}'").strip()
+    say("默认网关 : %s" % (gw or "!! 没有默认路由"))
+
+    head("二、客户端配置文件")
+    if not os.path.isfile(CONF):
+        say("!! 找不到 %s —— 客户端还没配置" % CONF)
+        verdict.append("配置文件不存在，请在配置向导里填管理端地址后点「应用到本机」")
+        conf = {}
+    else:
+        try:
+            conf = json.load(open(CONF, encoding="utf-8"))
+        except Exception as e:
+            say("!! 配置文件读不出来：%s" % e)
+            conf = {}
+        for k in ("server", "room"):
+            say("%-8s : %s" % (k, conf.get(k) or "!! 空"))
+        s = conf.get("secret") or ""
+        say("secret   : %s" % (("%s...(%d 位)" % (s[:6], len(s))) if s else "!! 空（注册会被拒绝）"))
+        if not conf.get("server"):
+            verdict.append("配置里没有管理端地址")
+        if not s:
+            verdict.append("配置里没有安装密钥，注册必然失败，请重新跑配置向导")
+        # 历史故障：`labprotect-setup --auto --room 机房1` 被旧版脚本按
+        # "地址 功能室 密码" 解析过，配置里留下 http://--auto / --room / --server 这种值。
+        # 这类值不会报错，只会让客户端永远连一个不存在的地址——必须点名指出来。
+        broken = [k for k in ("server", "room", "secret")
+                  if str(conf.get(k) or "").startswith("--") or "--" in str(conf.get(k) or "")]
+        if broken:
+            say("")
+            say("!! 配置被写坏了：%s 里是命令行参数（--auto/--room/--server）" % "、".join(broken))
+            say("   这是旧版安装向导的故障，客户端会一直连不上。")
+            say("   修复办法（任选其一）：")
+            say("     · 直接重启客户端服务，3.1.24 起会自动重新发现并修好：")
+            say("         sudo systemctl restart labprotect-agent")
+            say("     · 或手工指定管理端地址：")
+            say("         sudo labprotect-setup --auto --server <管理端IP>:8600")
+            verdict.append("配置里有命令行参数当值（历史故障），新版客户端会自动修复，"
+                           "也可以手工重跑配置向导")
+
+    # ---- 自动发现：管理端到底能不能被找到 ----
+    head("二·五、自动发现（不该依赖老师记 IP）")
+    disc = None
+    try:
+        sys.path.insert(0, "/opt/labprotect")
+        import labprotect_discover as disc
+    except Exception as e:
+        say("!! 缺少自动发现模块：%s" % e)
+    if disc is not None:
+        say("本机网卡：")
+        for ip, pfx in disc.local_ipv4():
+            import ipaddress
+            try:
+                net = ipaddress.ip_network("%s/%d" % (ip, pfx), strict=False)
+                say("  %-16s /%d  网段 %s  广播 %s"
+                    % (ip, pfx, net, net.broadcast_address))
+            except Exception:
+                say("  %-16s /%d" % (ip, pfx))
+        say("")
+        say("正在搜索管理端（本机 → UDP %d 广播 → 网段扫描）..." % 8601)
+        try:
+            cands = disc.discover()
+        except Exception as e:
+            cands = []
+            say("!! 搜索过程出错：%s" % e)
+        if cands:
+            for d in cands:
+                say("  [找到] %-26s 来源=%-12s 自动接入=%s 带凭据=%s"
+                    % (d.get("server"), d.get("via"), d.get("auto"),
+                       "是" if d.get("secret") else "否"))
+        else:
+            say("  [没找到] 可能原因：")
+            say("    1) 管理端没启动（教师机上双击「机房还原管理端」，看顶部地址）")
+            say("    2) 两台机器不在同一网段（对比 IP 前三段）")
+            say("    3) 交换机/防火墙拦了 UDP %d 和 TCP 8600" % 8601)
+            verdict.append("自动发现没找到管理端，请在上面「三、网络连通性」里"
+                           "用管理端 IP 手工确认")
+
+    server = (conf.get("server") or "").rstrip("/")
+    host = port = None
+    if server:
+        m = re.match(r"https?://([^:/]+)(?::(\d+))?", server)
+        if m:
+            host = m.group(1)
+            port = int(m.group(2) or 8600)
+    say("解析结果 : host=%s port=%s" % (host, port))
+
+    if host:
+        head("三、网络连通性")
+        try:
+            sk = socket.socket()
+            sk.settimeout(5)
+            t0 = time.time()
+            sk.connect((host, port))
+            say("TCP 连接 : 成功（%.0f ms）" % ((time.time() - t0) * 1000))
+            sk.close()
+        except socket.timeout:
+            say("TCP 连接 : !! 超时 —— 包被丢弃（防火墙/交换机隔离/不在同一网段）")
+            verdict.append("到 %s:%s 的 TCP 连接超时：检查两台机器是否同网段、交换机是否隔离了端口" % (host, port))
+        except ConnectionRefusedError:
+            say("TCP 连接 : !! 拒绝 —— 这台机器在线，但 %s 端口没有程序监听" % port)
+            verdict.append("管理端 %s 上 %d 端口没开（管理端没启动，或端口不是 %d）" % (host, port, port))
+        except OSError as e:
+            say("TCP 连接 : !! 失败 %s" % (e.strerror or e))
+            verdict.append("到管理端的 TCP 连接失败：%s" % (e.strerror or e))
+
+        head("四、管理端接口")
+        for path in ("/api/health", "/api/discover"):
+            code, body, err = http("GET", "%s%s" % (server, path))
+            label = "%-14s" % path
+            if code == 200:
+                try:
+                    d = json.loads(body)
+                    say("%s: 200  service=%s version=%s%s"
+                        % (label, d.get("service"), d.get("version"),
+                           "  port=%s" % d.get("port") if d.get("port") else ""))
+                    if path == "/api/discover":
+                        if d.get("auto") is False:
+                            say("              自动接入已关闭（需要管理员密码才能配置）")
+                        if d.get("port") and int(d["port"]) != port:
+                            say("              注意：管理端报告的真实端口是 %s，配置里写的是 %s"
+                                % (d.get("port"), port))
+                            verdict.append("配置里的端口 %s 与管理端实际端口 %s 不一致"
+                                           % (port, d.get("port")))
+                except Exception:
+                    say("%s: 200 但返回不是 JSON：%s" % (label, body[:80]))
+            else:
+                say("%s: %s  %s" % (label, code or "连接失败", (err or body)[:80]))
+                if code == 403:
+                    verdict.append("管理端拒绝了本机来源（可能不在允许的内网网段）")
+
+    head("五、注册与心跳（真实请求）")
+    token = ""
+    if os.path.isfile(TOKEN_FILE):
+        try:
+            token = open(TOKEN_FILE).read().strip()
+        except Exception:
+            pass
+    if not token:
+        token = os.urandom(16).hex()
+        say("token    : 本机还没有 token，临时生成一个用于测试")
+    else:
+        say("token    : %s...(%d 位)" % (token[:8], len(token)))
+
+    if host and conf.get("secret") and not no_write:
+        # 1) 先用现有 token 发心跳：能过说明服务端认得这台机器
+        hb = json.dumps({"token": token,
+                         "ip": (ips[0][0] if ips else "")})
+        code, body, err = http("POST", "%s/api/heartbeat" % server, hb)
+        if code == 200:
+            say("心跳     : 200 服务端认得这台机器")
+        elif code == 404:
+            say("心跳     : 404 未注册 —— 服务端没有这台机器的记录，开始重新注册")
+        else:
+            say("心跳     : %s  %s" % (code or "失败", (err or body)[:100]))
+
+        # 2) 注册
+        reg = json.dumps({
+            "token": token,
+            "hostname": socket.gethostname(),
+            "room": conf.get("room") or "未分组",
+            "ip": (ips[0][0] if ips else ""),
+            "secret": conf.get("secret"),
+            "os_info": run("cat /etc/os-release 2>/dev/null | grep PRETTY_NAME").strip(),
+            "mac": (lambda: (open("/sys/class/net/%s/address" % ips[0][2]).read().strip().upper()
+                             if ips else ""))(),
+        }, ensure_ascii=False)
+        code, body, err = http("POST", "%s/api/register" % server, reg)
+        if code == 200:
+            say("注册     : 200 成功 —— 请看管理端「机器管理」页，应已出现 %s"
+                % socket.gethostname())
+            try:
+                d = json.loads(body)
+                if d.get("seen_ip"):
+                    say("           服务端记录的 IP：%s" % d["seen_ip"])
+            except Exception:
+                pass
+            # 注册成功后立刻再心跳一次，确认能持续在线
+            code2, _, _ = http("POST", "%s/api/heartbeat" % server, hb)
+            say("心跳复查 : %s" % (200 if code2 == 200 else code2))
+            if code2 != 200:
+                verdict.append("注册成功但心跳失败，检查服务端日志")
+        else:
+            say("注册     : %s  %s" % (code or "失败", (err or body)[:140]))
+            if code == 403:
+                verdict.append("注册被拒绝：安装密钥与管理端不一致。"
+                               "请在配置向导重新点「应用到本机」（会取新密钥）")
+            elif code == 0:
+                verdict.append("注册请求发不出去：网络层问题（同上面的 TCP 检查）")
+
+    head("六、客户端服务")
+    active = run("systemctl is-active labprotect-agent 2>/dev/null").strip()
+    enabled = run("systemctl is-enabled labprotect-agent 2>/dev/null").strip()
+    say("服务状态 : %s   开机自启: %s" % (active or "未知", enabled or "未知"))
+    if active != "active":
+        verdict.append("客户端服务没在运行（状态 %s），执行：sudo systemctl start labprotect-agent"
+                       % (active or "未知"))
+    procs = run("pgrep -af '[l]abprotect/agent.py' 2>/dev/null").strip()
+    say("进程     : %s" % (procs.replace("\n", " | ")[:150] or "!! 没有 agent 进程"))
+    if active == "active" and not procs:
+        verdict.append("服务显示 active 但没有 agent 进程，可能启动即崩溃，看下面的日志")
+
+    head("七、截屏能力（画面传不回来的常见原因）")
+    say("DISPLAY    : %s" % (os.environ.get("DISPLAY") or "(未设置)"))
+    say("XAUTHORITY : %s" % (os.environ.get("XAUTHORITY") or "(未设置)"))
+    unit = run("systemctl cat labprotect-agent 2>/dev/null | grep -E 'Environment|ExecStart'")
+    say("服务环境   : %s" % (unit.strip().replace("\n", " | ")[:160] or "(读不到)"))
+    if "DISPLAY" not in (unit or ""):
+        verdict.append("客户端服务没有 DISPLAY 环境变量，截屏会全部失败"
+                       "（管理端表现为'在线但一直暂无画面'）。装 3.1.14 及以上版本可自动解决。")
+    # 真截一张试试（用服务同样的方式）
+    shot = "/tmp/lp_doctor_shot.jpg"
+    ok_shot = False
+    for cmd in ("import -window root %s" % shot, "scrot -o %s" % shot):
+        r = subprocess.run("DISPLAY=%s %s" % (os.environ.get("DISPLAY") or ":0", cmd),
+                           shell=True, capture_output=True, text=True)
+        if r.returncode == 0 and os.path.isfile(shot) and os.path.getsize(shot) > 1000:
+            ok_shot = True
+            break
+    if ok_shot:
+        say("试截一张   : 成功（%d 字节）" % os.path.getsize(shot))
+        try:
+            os.remove(shot)
+        except Exception:
+            pass
+    else:
+        say("试截一张   : !! 失败")
+        verdict.append("本机截不了屏：可能是 Wayland 会话，或没有 X 访问权限。"
+                       "请在图形登录会话里运行客户端，或改用 X11 会话。")
+
+    head("八、客户端记录的最近一次失败")
+    errf = os.path.join(os.path.dirname(TOKEN_FILE), "last_error")
+    if os.path.isfile(errf):
+        try:
+            say(open(errf, encoding="utf-8").read().strip())
+            verdict.append("客户端记录过失败，原因见上一行")
+        except Exception:
+            say("(读不出来)")
+    else:
+        say("(没有失败记录 —— 说明客户端没有遇到过注册/心跳失败)")
+
+    head("九、客户端最近日志（20 行）")
+    lg = run("journalctl -u labprotect-agent -n 20 --no-pager 2>/dev/null").strip()
+    if not lg:
+        lg = run("tail -n 20 /var/log/labprotect-agent.log 2>/dev/null").strip()
+    say(lg or "(读不到日志，可能没有权限；请用 sudo 运行本工具)")
+
+    head("十、结论")
+    if verdict:
+        for i, v in enumerate(verdict, 1):
+            say("%d. %s" % (i, v))
+        say("")
+        say("按上面顺序处理；如果都正常但管理端仍看不到，")
+        say("把这份完整输出发给维护人员。")
+    else:
+        say("没发现明显问题。若管理端列表仍为空，请确认：")
+        say("  · 管理端「机器管理」页的功能室筛选是不是「全部」")
+        say("  · 是否刚点过「清理离线记录」，等 5 秒心跳会重新注册")
+    say("")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,78 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 管理端卸载后清理。不写 set -e：清理失败不能把 dpkg 卡在 half-configured。
+R="${LABPROTECT_ROOT:-}"
+ACTION="${1:-remove}"
+
+has_client() {
+  [ -d "${R}/opt/labprotect" ] && return 0
+  if [ -z "$R" ] && command -v dpkg-query >/dev/null 2>&1; then
+    dpkg-query -W -f='${Status}' labprotect-client 2>/dev/null \
+      | grep -q "install ok installed" && return 0
+  fi
+  return 1
+}
+
+sctl() {
+  [ -z "$R" ] && [ -d /run/systemd/system ] || return 0
+  timeout 5 systemctl "$@" >/dev/null 2>&1 || true
+}
+
+refresh_menu() {
+  command -v update-desktop-database >/dev/null 2>&1 && \
+    update-desktop-database "${R}/usr/share/applications" >/dev/null 2>&1 || true
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+    gtk-update-icon-cache -f -t "${R}/usr/share/icons/hicolor" >/dev/null 2>&1 || true
+}
+
+if [ "$ACTION" = "remove" ] || [ "$ACTION" = "purge" ]; then
+  # 管理端自己的开机放行单元（与客户端的 labprotect-fw.service 分开命名）
+  sctl stop labprotect-manager-fw
+  sctl disable labprotect-manager-fw
+  rm -f "${R}/etc/systemd/system/labprotect-manager-fw.service" 2>/dev/null || true
+
+  # 键鼠采集服务（Wayland）
+  sctl stop labprotect-inputcap
+  sctl disable labprotect-inputcap
+  rm -f "${R}/etc/systemd/system/labprotect-inputcap.service" 2>/dev/null || true
+  rm -f "${R}/etc/labprotect-manager/inputcap.uid" 2>/dev/null || true
+  rmdir "${R}/etc/labprotect-manager" 2>/dev/null || true
+  rm -f "${R}/run/labprotect/inputcap.sock" 2>/dev/null || true
+  rmdir "${R}/run/labprotect" 2>/dev/null || true
+
+  rm -f "${R}/run/labprotect-manager-uninstall.auth" 2>/dev/null || true
+  rm -f "${R}/usr/bin/labprotect-manager" \
+        "${R}/usr/bin/labprotect-manager-uninstall" \
+        "${R}/usr/share/applications/labprotect-manager.desktop" \
+        "${R}/usr/share/applications/labprotect-manager-help.desktop" 2>/dev/null || true
+  rm -rf "${R}/usr/share/labprotect-manager" "${R}/opt/labprotect-manager" 2>/dev/null || true
+
+  # 安装时放的桌面快捷方式（只删本包创建的那个文件名）
+  for UHOME in "${R}"/home/*; do
+    [ -d "$UHOME" ] || continue
+    rm -f "$UHOME/桌面/机房还原管理端.desktop" "$UHOME/Desktop/机房还原管理端.desktop" 2>/dev/null || true
+  done
+
+  # 只有本机没装客户端时，才清理两包旧版共用的菜单入口 / 帮助目录 / 图标
+  if ! has_client; then
+    rm -f "${R}/usr/share/applications/labprotect-help.desktop" \
+          "${R}/usr/share/applications/labprotect-client-help.desktop" 2>/dev/null || true
+    rm -rf "${R}/usr/share/labprotect" 2>/dev/null || true
+    for ic in "${R}"/usr/share/icons/hicolor/*/apps/labprotect.png; do
+      [ -e "$ic" ] || continue
+      rm -f "$ic" 2>/dev/null || true
+    done
+  fi
+
+  sctl daemon-reload
+  refresh_menu
+
+  # purge 时才删除数据（含已登记机房/作业/基线记录，remove 保留以便重装后继续用）
+  if [ "$ACTION" = "purge" ]; then
+    rm -rf "${R}/var/lib/labprotect" 2>/dev/null || true
+    rm -f "${R}/etc/labprotect/initial-password" 2>/dev/null || true
+    rmdir "${R}/etc/labprotect" 2>/dev/null || true
+  fi
+fi
+exit 0

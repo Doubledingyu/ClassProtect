@@ -1,0 +1,72 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 机房还原 —— 一键恢复本机网络
+#
+# 适用：在管理端点了「断开外网」/「考试模式」之后，学生机上不了网，
+#       或者整台机器失联（连向日葵这类远控也掉线）。
+#
+# 这个脚本只做一件事：删掉本程序加的 iptables 规则，不动任何别的设置。
+# 用法：sudo labprotect-netfix
+set -u
+
+if [ "$(id -u)" != "0" ]; then
+  echo ">> 需要管理员权限，正在请求…"
+  exec sudo -E bash "$0" "$@"
+fi
+
+echo "== 当前 OUTPUT 规则（只显示本程序的）=="
+if ! command -v iptables >/dev/null 2>&1; then
+  echo "本机没有 iptables 命令 —— 说明断网功能从未生效，网络问题不在这里。"
+  exit 0
+fi
+
+iptables -L OUTPUT --line-numbers -n 2>/dev/null | grep -E "labprotect-net|REJECT" || echo "（没有本程序加的规则）"
+
+echo
+echo "== 正在删除本程序加的规则 =="
+COUNT=0
+# 行号必须倒序删：正序删的话每删一条后面的行号就变了
+for n in $(iptables -L OUTPUT --line-numbers -n 2>/dev/null | grep labprotect-net | awk '{print $1}' | sort -rn); do
+  if iptables -D OUTPUT "$n" 2>/dev/null; then
+    COUNT=$((COUNT + 1))
+  fi
+done
+
+# 老版本可能没打标记，兜底删一次"拒绝一切"的规则
+while iptables -D OUTPUT -j REJECT -m comment --comment labprotect-net 2>/dev/null; do
+  COUNT=$((COUNT + 1))
+done
+
+echo "已删除 $COUNT 条规则"
+
+echo
+echo "== 剩余 OUTPUT 规则 =="
+iptables -L OUTPUT -n 2>/dev/null | head -12
+
+echo
+echo "== 连通性复查 =="
+S=$(python3 -c 'import json;print(json.load(open("/etc/labprotect.conf")).get("server",""))' 2>/dev/null)
+if [ -n "$S" ]; then
+  code=$(python3 - "$S" <<'PYEOF' 2>/dev/null
+import sys, urllib.request, urllib.error
+try:
+    r = urllib.request.urlopen(sys.argv[1].rstrip("/") + "/api/health", timeout=5)
+    print(r.status)
+except urllib.error.HTTPError as e:
+    print(e.code)
+except Exception:
+    print(0)
+PYEOF
+)
+  if [ "$code" = "200" ]; then
+    echo "管理端 $S：可达 ✔"
+  else
+    echo "管理端 $S：仍不可达（返回 $code）—— 网络问题不在断网规则上"
+  fi
+else
+  echo "（还没配置管理端地址，跳过）"
+fi
+
+echo
+echo "完成。如果网络仍不正常，请检查网线/交换机，或运行 sudo labprotect-doctor 做完整体检。"

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 清空学生机全部还原点并解除冻结（释放磁盘空间 / 配置 /etc/labprotect.exclude 后重建用）
+exec /opt/labprotect/labprotect-py /opt/labprotect/reset_baseline.py "$@"

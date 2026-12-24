@@ -1,0 +1,91 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 卸载后清理：删掉 postinst 创建、但不在 dpkg 文件清单里的东西
+# （菜单入口、systemd 单元、共享帮助/图标等）。
+#
+# 注意：
+#   · 不写 set -e。清理失败绝不能把 dpkg 留在 half-configured 状态。
+#   · 与管理端共用的安装项（图标、/usr/share/labprotect、labprotect-help.desktop）
+#     只在「本机没装管理端」时才删；教师机双装场景下这些属于管理端。
+R="${LABPROTECT_ROOT:-}"
+ACTION="${1:-}"
+
+has_manager() {
+  [ -d "${R}/opt/labprotect-manager" ] && return 0
+  if [ -z "$R" ] && command -v dpkg-query >/dev/null 2>&1; then
+    dpkg-query -W -f='${Status}' labprotect-manager 2>/dev/null \
+      | grep -q "install ok installed" && return 0
+  fi
+  return 1
+}
+
+sctl() {
+  [ -z "$R" ] && [ -d /run/systemd/system ] || return 0
+  timeout 5 systemctl "$@" >/dev/null 2>&1 || true
+}
+
+refresh_menu() {
+  command -v update-desktop-database >/dev/null 2>&1 && \
+    update-desktop-database "${R}/usr/share/applications" >/dev/null 2>&1 || true
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+    gtk-update-icon-cache -f -t "${R}/usr/share/icons/hicolor" >/dev/null 2>&1 || true
+}
+
+if [ "$ACTION" = "remove" ] || [ "$ACTION" = "purge" ]; then
+  rm -f "${R}/run/labprotect-uninstall.auth" "${R}/run/labprotect-uninstall.flag" 2>/dev/null || true
+  sctl stop labprotect-agent
+  sctl disable labprotect-agent
+  sctl stop labprotect-dirty
+  sctl disable labprotect-dirty
+  sctl stop labprotect-initbase
+  sctl disable labprotect-boot
+  sctl disable labprotect-freeze
+  sctl disable labprotect-initbase
+  rm -f "${R}/etc/systemd/system/labprotect-agent.service" \
+        "${R}/etc/systemd/system/labprotect-boot.service" \
+        "${R}/etc/systemd/system/labprotect-freeze.service" \
+        "${R}/etc/systemd/system/labprotect-dirty.service" \
+        "${R}/etc/systemd/system/labprotect-initbase.service" \
+        "${R}/opt/labprotect/__shutdown.py" \
+        "${R}/opt/labprotect/__sleep.py" \
+        "${R}/usr/lib/systemd/system-sleep/labprotect-sleep" \
+        "${R}/opt/labprotect/__initbase.py" \
+        "${R}/opt/labprotect/__boot.py" \
+        "${R}/etc/sysctl.d/99-labprotect-inotify.conf" 2>/dev/null || true
+  rm -f "${R}/usr/lib/systemd/system-shutdown/labprotect-restore" 2>/dev/null || true
+
+  # 客户端自身的菜单入口（postinst 写入，不在 deb 清单里，dpkg 不会删）
+  rm -f "${R}/usr/share/applications/labprotect-client-setup.desktop" \
+        "${R}/usr/share/applications/labprotect-check.desktop" \
+        "${R}/usr/share/applications/labprotect-client-help.desktop" \
+        "${R}/usr/local/bin/labprotect-check" 2>/dev/null || true
+
+  if ! has_manager; then
+    sctl stop labprotect-fw
+    sctl disable labprotect-fw
+    rm -f "${R}/etc/systemd/system/labprotect-fw.service" \
+          "${R}/usr/share/applications/labprotect-help.desktop" 2>/dev/null || true
+    rm -rf "${R}/usr/share/labprotect" "${R}/usr/share/labprotect-client" \
+           "${R}/opt/labshare" 2>/dev/null || true
+    for ic in "${R}"/usr/share/icons/hicolor/*/apps/labprotect.png; do
+      [ -e "$ic" ] || continue
+      rm -f "$ic" 2>/dev/null || true
+    done
+  fi
+
+  sctl daemon-reload
+  refresh_menu
+fi
+
+if [ "$ACTION" = "purge" ]; then
+  rm -rf "${R}/opt/labprotect" "${R}/var/.labprotect" "${R}/var/log/labprotect" \
+         "${R}/opt/labshare" 2>/dev/null || true
+  rm -f "${R}/etc/labprotect.conf" 2>/dev/null || true
+  if ! has_manager; then
+    rm -f "${R}/etc/systemd/system/labprotect-fw.service" 2>/dev/null || true
+  fi
+  sctl daemon-reload
+fi
+
+exit 0

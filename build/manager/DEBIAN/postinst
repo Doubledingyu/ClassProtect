@@ -1,0 +1,230 @@
+#!/bin/bash
+# Copyright (C) 2026 吴丁丁
+# SPDX-License-Identifier: GPL-3.0-only
+# 机房还原管理端 安装后脚本：建数据目录、授权给实际用户、刷新菜单、创建桌面图标
+set -e
+
+PKG=/opt/labprotect-manager
+DATA=/var/lib/labprotect
+
+chmod -R a+rX "$PKG" 2>/dev/null || true
+chmod 755 "$PKG/start-manager.sh" 2>/dev/null || true
+
+# 确定"谁来用这个管理端"：sudo 安装取 SUDO_USER；图形包管理器安装则取第一个普通用户
+TARGET_USER="${SUDO_USER:-}"
+if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ]; then
+  TARGET_USER="$(awk -F: '$3>=1000 && $3<65000 && $7 !~ /nologin|false/ {print $1; exit}' /etc/passwd)"
+fi
+
+# 数据目录统一放 /var/lib/labprotect，必须由使用它的普通用户可写，
+# 否则服务端建库失败会直接退出（桌面表现为双击没反应）。
+# 建目录失败不中断安装：启动器会自动回退到 ~/.local/share/labprotect。
+mkdir -p "$DATA" 2>/dev/null || true
+if [ -f "$PKG/manager.db" ] && [ ! -f "$DATA/manager.db" ]; then
+  cp -a "$PKG/manager.db" "$DATA/manager.db" 2>/dev/null || true
+  for d in packages filedist submissions monitor broadcast; do
+    if [ -d "$PKG/$d" ]; then
+      cp -a "$PKG/$d/." "$DATA/$d/" 2>/dev/null || true
+    fi
+  done
+fi
+mkdir -p "$DATA/packages" "$DATA/filedist" "$DATA/submissions" "$DATA/monitor" "$DATA/broadcast"
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+  chown -R "$TARGET_USER":"$TARGET_USER" "$DATA" 2>/dev/null || chown -R "$TARGET_USER" "$DATA" 2>/dev/null || true
+else
+  chmod -R a+rwX "$DATA" 2>/dev/null || true
+fi
+
+# 菜单项：直接调用启动器（普通用户身份运行，不提权）
+cat > /usr/share/applications/labprotect-manager.desktop <<EOF2
+[Desktop Entry]
+Type=Application
+Name=机房还原管理端
+Name[zh_CN]=机房还原管理端
+Comment=机房系统还原与教学管控
+Exec=$PKG/start-manager.sh
+Path=$PKG
+Icon=labprotect
+Terminal=false
+StartupNotify=true
+StartupWMClass=labprotect-manager
+Categories=System;Education;
+Keywords=labprotect;机房;还原;教学;
+EOF2
+
+# ---- 图标：装进 hicolor 主题，桌面/任务栏/窗口按尺寸自动取合适的 ----
+# 源目录必须用管理端自己的 /opt/labprotect-manager/assets：旧脚本写的是
+# /opt/labprotect/assets（客户端目录），没装客户端时图标/帮助全都拷不到。
+if [ -d /opt/labprotect-manager/assets/icons ]; then
+  for s in 16 22 24 32 48 64 128 256; do
+    src="/opt/labprotect-manager/assets/icons/labprotect-$s.png"
+    [ -f "$src" ] || continue
+    dst="/usr/share/icons/hicolor/${s}x${s}/apps"
+    mkdir -p "$dst" 2>/dev/null || true
+    cp -f "$src" "$dst/labprotect.png" 2>/dev/null || true
+  done
+  command -v gtk-update-icon-cache >/dev/null 2>&1 && \
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+
+# ---- 离线帮助：放管理端自己的目录，和客户端互不覆盖 ----
+if [ -d /opt/labprotect-manager/assets/help ]; then
+  mkdir -p /usr/share/labprotect-manager 2>/dev/null || true
+  rm -rf /usr/share/labprotect-manager/help 2>/dev/null || true
+  cp -r /opt/labprotect-manager/assets/help /usr/share/labprotect-manager/help 2>/dev/null || true
+fi
+if [ -d /opt/labprotect-manager/assets/samples ]; then
+  mkdir -p /usr/share/labprotect-manager/samples 2>/dev/null || true
+  cp -f /opt/labprotect-manager/assets/samples/* /usr/share/labprotect-manager/samples/ 2>/dev/null || true
+fi
+
+cat > /usr/share/applications/labprotect-manager-help.desktop <<'HELPEOF'
+[Desktop Entry]
+Type=Application
+Name=机房还原管理端 使用手册
+Comment=本机离线帮助（断网可查）
+Exec=xdg-open /usr/share/labprotect-manager/help/index.html
+Icon=labprotect
+Terminal=false
+Categories=System;Documentation;
+HELPEOF
+chmod 644 /usr/share/applications/labprotect-manager-help.desktop 2>/dev/null || true
+
+# 旧版本两包共用 labprotect-help.desktop + /usr/share/labprotect/help。
+# 没装客户端时把它们收掉，避免菜单里出现失效/重复的「使用手册」。
+if [ ! -d /opt/labprotect ]; then
+  rm -f /usr/share/applications/labprotect-help.desktop 2>/dev/null || true
+  rm -rf /usr/share/labprotect 2>/dev/null || true
+fi
+
+chmod 644 /usr/share/applications/labprotect-manager.desktop
+command -v update-desktop-database >/dev/null 2>&1 && \
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+
+# 终端便捷命令
+ln -sf "$PKG/start-manager.sh" /usr/bin/labprotect-manager 2>/dev/null || true
+# 受密码保护的卸载入口（prerm 要求授权标记，没它无法卸载管理端）
+if [ -f "$PKG/manager_uninstall.py" ]; then
+  chmod 755 "$PKG/manager_uninstall.py" 2>/dev/null || true
+  ln -sf "$PKG/manager_uninstall.py" /usr/bin/labprotect-manager-uninstall 2>/dev/null || true
+fi
+
+# 桌面快捷方式：麒麟中文桌面为 ~/桌面，兼顾 ~/Desktop
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+  UHOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+  for DESK in "$UHOME/桌面" "$UHOME/Desktop"; do
+    [ -d "$DESK" ] || continue
+    cp -f /usr/share/applications/labprotect-manager.desktop "$DESK/机房还原管理端.desktop" 2>/dev/null || continue
+    chown "$TARGET_USER" "$DESK/机房还原管理端.desktop" 2>/dev/null || true
+    chmod 755 "$DESK/机房还原管理端.desktop" 2>/dev/null || true
+    su -s /bin/sh "$TARGET_USER" -c \
+      "gio set '$DESK/机房还原管理端.desktop' metadata::trusted true" >/dev/null 2>&1 || true
+  done
+fi
+
+echo "----------------------------------------------------------------"
+echo " 管理端安装完成"
+echo " 打开方式：桌面「机房还原管理端」图标，或开始菜单搜索「机房还原管理端」"
+echo " 命令行  ：labprotect-manager"
+echo " 首次使用：打开管理端进入初始化向导（阅读并同意软件保护协议 → 设置管理员账号密码 → 创建班级 → 部署学生机）"
+echo " 使用许可：使用本软件即表示同意《软件使用许可及免责协议》，首次打开管理端须阅读并勾选确认"
+echo " 忘记密码：sudo labprotect-manager --reset-password（重置为临时密码）"
+echo " 开源许可：本软件以 GPL-3.0 开源发布，著作权人：吴丁丁（电话/微信 13080232879，邮箱 491261694@qq.com）"
+echo " 许可证全文：LICENSE 与 licenses/GPL-3.0.txt"
+echo " 第三方组件声明：/opt/labprotect-manager/THIRD_PARTY_NOTICES.txt 与 licenses/"
+echo " 数据目录：$DATA"
+echo " 遇到打不开：labprotect-manager --diag 查看诊断信息"
+echo "----------------------------------------------------------------"
+# ---- 生成一次性初始管理员密码（每台教师机不同，界面与文档不再出现统一默认值）----
+INITPW_FILE=/etc/labprotect/initial-password
+if [ ! -f "$INITPW_FILE" ]; then
+  mkdir -p /etc/labprotect 2>/dev/null || true
+  INITPW=$(tr -dc 'A-HJ-NP-Za-km-z2-9' </dev/urandom | head -c 10)
+  if [ -n "$INITPW" ]; then
+    printf '%s\n' "$INITPW" > "$INITPW_FILE"
+    chmod 640 "$INITPW_FILE" 2>/dev/null || true
+    if [ -n "$TARGET_USER" ]; then
+      chown root:"$TARGET_USER" "$INITPW_FILE" 2>/dev/null || chown "$TARGET_USER" "$INITPW_FILE" 2>/dev/null || true
+    fi
+    echo ""
+    echo "=================================================================="
+    echo "  管理员初始密码：$INITPW"
+    echo "  首次打开管理端时输入此密码，向导会要求设置新的管理员账号和密码。"
+    echo "  忘记时可在终端执行： sudo cat $INITPW_FILE"
+    echo "  或重置密码：       sudo labprotect-manager --reset-password"
+    echo "=================================================================="
+    echo ""
+  fi
+fi
+
+# ------------------------------------------------------------------
+# 放行自己的端口。本系统不依赖额外内核模块，
+# 就必须让系统防火墙放行，否则学生机永远"找不到管理端"——
+# 这类问题在开发机上复现不出来（开发机防火墙是关的），换到教室才暴露。
+# ------------------------------------------------------------------
+open_ports() {
+  local P_MAIN="${LABPROTECT_PORT:-8600}"
+  local P_DISC="${LABPROTECT_DISCOVER_PORT:-8601}"
+  local changed=0
+
+  # 1) 麒麟安全中心（KSC_* 链）：它不是 firewalld/ufw，服务状态显示 inactive
+  #    也照样在 iptables 里丢包。这一条以前漏了，导致「装完学生机连不上」。
+  if [ -x /opt/labprotect-manager/labprotect-openfw ]; then
+    if /opt/labprotect-manager/labprotect-openfw open --persist --quiet >/dev/null 2>&1; then
+      echo "  [防火墙] 已放行 ${P_MAIN}/tcp、${P_DISC}/tcp、${P_DISC}/udp（含麒麟安全中心链）"
+    else
+      echo "  [防火墙] 自动放行未成功，请手动执行： sudo /opt/labprotect-manager/labprotect-openfw open --persist"
+    fi
+  fi
+
+  # 2) 常规 firewalld / ufw 也顺手处理（有些机器两套并存）
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    for spec in "${P_MAIN}/tcp" "${P_DISC}/tcp" "${P_DISC}/udp"; do
+      if ! firewall-cmd --query-port="$spec" >/dev/null 2>&1; then
+        firewall-cmd --permanent --add-port="$spec" >/dev/null 2>&1 && changed=1
+      fi
+    done
+    [ "$changed" = "1" ] && firewall-cmd --reload >/dev/null 2>&1
+    echo "  [防火墙] firewalld 已放行 ${P_MAIN}/tcp、${P_DISC}/tcp、${P_DISC}/udp"
+  elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    ufw allow "${P_MAIN}/tcp" >/dev/null 2>&1 || true
+    ufw allow "${P_DISC}/tcp" >/dev/null 2>&1 || true
+    ufw allow "${P_DISC}/udp" >/dev/null 2>&1 || true
+    echo "  [防火墙] ufw 已放行 ${P_MAIN}/tcp、${P_DISC}/tcp、${P_DISC}/udp"
+  fi
+}
+open_ports
+
+# ------------------------------------------------------------------
+# 键鼠采集服务（Wayland 兼容）：管理端以普通用户运行，读不到 /dev/input，
+# 由 root 的 labprotect-inputcap 服务代采教师物理键鼠并通过本地套接字推送。
+# ------------------------------------------------------------------
+if [ -f /opt/labprotect-manager/inputcapd.py ]; then
+  UIDNUM="$(id -u "$TARGET_USER" 2>/dev/null || true)"
+  if [ -n "$UIDNUM" ]; then
+    mkdir -p /etc/labprotect-manager 2>/dev/null || true
+    printf '%s\n' "$UIDNUM" > /etc/labprotect-manager/inputcap.uid 2>/dev/null || true
+    chmod 644 /etc/labprotect-manager/inputcap.uid 2>/dev/null || true
+  fi
+  cat > /etc/systemd/system/labprotect-inputcap.service <<'ICEOF'
+[Unit]
+Description=LabProtect 教师机键鼠采集服务（Wayland 兼容）
+After=graphical.target systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/labprotect-manager/inputcapd.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+ICEOF
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable labprotect-inputcap >/dev/null 2>&1 || true
+    systemctl restart labprotect-inputcap >/dev/null 2>&1 || true
+  fi
+fi
+
+exit 0

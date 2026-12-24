@@ -1,0 +1,37 @@
+# ---- 构建产物（不提交到源码仓库） ----
+dist/
+*.deb
+*.run
+*.tar.gz
+*.tgz
+*.zip
+.runstage/
+.runx/
+.t_e2e/
+.tmpx/
+.t_openfw/
+
+# ---- 内置运行时（体积较大，按发布包提供，不进源码仓库） ----
+build/**/vendor/
+build/**/vendor/**
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# ---- 本地数据与日志 ----
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+data/
+*.pid
+*.lock
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
