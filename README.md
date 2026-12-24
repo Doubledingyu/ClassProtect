@@ -8,11 +8,13 @@
 
 - 安装包与源码压缩包见 GitHub Releases：<https://github.com/Doubledingyu/labPritect/releases>
 - 本仓库为源码仓库：不含 `dist/` 下的构建产物，也不含 `build/**/vendor/` 内置的 Python/PyQt5 运行库（体积较大的二进制运行时不在仓库内）。安装包请直接下载 Releases 中的资产：
-  - `机房还原管理端_<版本>_双击安装.deb`（教师机）
-  - `机房还原客户端_<版本>_双击安装.deb`（学生机，银河麒麟 V10 arm64）
-  - `机房还原软件_<版本>_一键安装包.run`（管理端 + 客户端一体安装包）
-  - `Windows一体机客户端_<版本>.zip`（Windows 一体机辅助端）
-  - `机房还原管理系统_源码_<版本>.tar.gz`（完整源码包，含文档与打包树脚本）
+  - `labprotect-manager_<版本>_arm64.deb`（教师机管理端）
+  - `labprotect-client_<版本>_arm64.deb`（学生机客户端，银河麒麟 V10 arm64）
+  - `labprotect-all-in-one_<版本>_arm64.run`（管理端 + 客户端一体安装包）
+  - `labprotect-windows-client_<版本>.zip`（Windows 一体机辅助端）
+  - `labprotect-source_<版本>.tar.gz`（完整源码包，含文档与打包树脚本）
+  - `labprotect-repo_<版本>.zip`（源码仓库整包，与 main 分支同内容）
+  - `SHA256SUMS.txt`（全部附件的 SHA-256 校验值）
 - 版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 开源许可
