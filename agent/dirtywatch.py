@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原 - 脏文件追踪守护（inotify）
+"""课堂管理系统 - 脏文件追踪守护（inotify）
 
 目的（3.1.77 起）：把“冻结”和“还原”从全盘扫描/拷贝变成“只处理变化文件”，
 达到深度冻结式的秒级体验：
@@ -435,7 +435,7 @@ class DirtyWatcher(object):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description="LabProtect dirty file watcher")
+    ap = argparse.ArgumentParser(description="ClassProtect dirty file watcher")
     ap.add_argument("--root", default=None)
     ap.add_argument("--state-dir", default=None)
     a = ap.parse_args(argv)

@@ -270,14 +270,14 @@ class AboutDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         _set_window_icon(self)
-        self.setWindowTitle("关于 机房还原管理系统（学生端）")
+        self.setWindowTitle("关于 课堂管理系统（学生端）")
         self.setFixedSize(460, 380)
         self.setStyleSheet(ABOUT_QSS)
         v = QVBoxLayout(self)
         v.setContentsMargins(20, 18, 20, 14)
         v.setSpacing(10)
 
-        title = QLabel("机房还原管理系统（LabProtect）")
+        title = QLabel("课堂管理系统（ClassProtect）")
         title.setObjectName("aboutName")
         v.addWidget(title)
         ver = _app_version()
@@ -348,7 +348,7 @@ class StudentBar(QWidget):
         self._submit_proc = None       # “交作业”独立进程（存在时视为弹窗进行中）
         self._bar_dlg = None           # 悬浮栏菜单弹出的非模态小窗口（消息/老师文件）
 
-        self.setWindowTitle("机房还原")
+        self.setWindowTitle("课堂管理系统")
         _set_window_icon(self)
         # X11BypassWindowManagerHint：绕过窗口管理器，不出现在任务栏、
         # Alt+Tab 和窗口预览里（UKUI 下 Qt.Tool 仍会留一条任务栏项）；

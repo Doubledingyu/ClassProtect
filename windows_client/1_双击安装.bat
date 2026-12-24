@@ -1,9 +1,9 @@
 @echo off
-title 机房还原 Windows 一体机客户端 安装
+title 课堂管理系统 Windows 一体机客户端 安装
 cd /d "%~dp0"
 echo ====================================================
-echo   机房还原 Windows 教学一体机客户端 安装向导
-echo   版本 1.0.7
+echo   课堂管理系统 Windows 教学一体机客户端 安装向导
+echo   版本 1.0.8
 echo ====================================================
 echo.
 where python >nul 2>nul
@@ -45,7 +45,7 @@ if errorlevel 1 (
 )
 echo [3/3] 配置窗口已打开：请填写管理端地址、机房/功能室、管理员密码，
 echo       然后点「加入控制系统」。加入成功后会在桌面创建
-echo       LabProtect-Setup（配置）和 LabProtect-Broadcast（广播）两个快捷方式。
+echo       ClassProtect-Setup（配置）和 ClassProtect-Broadcast（广播）两个快捷方式。
 echo.
 timeout /t 8 >nul
 exit /b 0

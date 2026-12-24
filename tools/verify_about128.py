@@ -50,7 +50,7 @@ def part_static():
     print("\n[1. 静态检查：管理端/学生端关于窗口与入口]")
     mg = open(os.path.join(MGR, "manager.py"), encoding="utf-8").read()
     sb = open(os.path.join(CLI, "studentbar.py"), encoding="utf-8").read()
-    ok('SOFTWARE_NAME = "机房还原管理系统（LabProtect）"' in mg
+    ok('SOFTWARE_NAME = "课堂管理系统（ClassProtect）"' in mg
        and 'DEVELOPER_NAME = "吴丁丁"' in mg
        and 'DEVELOPER_PHONE = "13080232879"' in mg
        and 'DEVELOPER_WECHAT = "13080232879"' in mg
@@ -87,7 +87,7 @@ def part_ui_manager():
     dlg.show()
     for _ in range(6):
         app.processEvents()
-    ok(dlg.name_lbl.text() == "机房还原管理系统（LabProtect）", "显示软件名称", dlg.name_lbl.text())
+    ok(dlg.name_lbl.text() == "课堂管理系统（ClassProtect）", "显示软件名称", dlg.name_lbl.text())
     ok(m.APP_VER in dlg.ver_lbl.text() and "版本" in dlg.ver_lbl.text(),
        "显示当前版本号", dlg.ver_lbl.text())
     ok(dlg.dev_lbl.text() == "吴丁丁", "显示开发者：吴丁丁", dlg.dev_lbl.text())
@@ -200,8 +200,8 @@ def part_ui_student():
 
 def part_doc():
     print("\n[4. 使用手册与帮助手册写明关于窗口入口与开发者信息]")
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
-    html = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
+    html = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"), encoding="utf-8").read()
     ok("### 3.11 关于本软件与开发者信息" in md and "关于本软件…" in md
        and "吴丁丁" in md and "13080232879" in md and "491261694@qq.com" in md
        and "复制联系方式" in md,

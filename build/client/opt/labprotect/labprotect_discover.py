@@ -139,9 +139,9 @@ def probe_detail(host, port=8600, timeout=2.0):
         with opener.open(url, timeout=timeout) as r:
             d = json.loads(r.read().decode("utf-8", "replace"))
     except Exception as e:
-        return None, "端口是通的，但不是机房还原服务（%s）" % e.__class__.__name__
+        return None, "端口是通的，但不是课堂管理系统服务（%s）" % e.__class__.__name__
     if d.get("service") != SERVICE:
-        return None, "端口是通的，但对面不是机房还原管理端"
+        return None, "端口是通的，但对面不是课堂管理端"
     d["server"] = "http://%s:%d" % (d.get("host") or host, int(d.get("port") or port))
     d["via"] = "http:%s" % host
     return d, "ok"

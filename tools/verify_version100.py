@@ -71,12 +71,12 @@ def part_version():
        "manager.py/server.py 读取 VERSION 的默认值为当前版本 %s" % VER)
 
     print("\n[2. %s 安装包与 deb 版本字段]" % VER)
-    mdeb = os.path.join(DIST, "机房还原管理端_%s_双击安装.deb" % VER)
-    cdeb = os.path.join(DIST, "机房还原客户端_%s_双击安装.deb" % VER)
-    run = os.path.join(DIST, "机房还原软件_%s_一键安装包.run" % VER)
-    ok(os.path.isfile(mdeb), "存在 机房还原管理端_%s_双击安装.deb" % VER)
-    ok(os.path.isfile(cdeb), "存在 机房还原客户端_%s_双击安装.deb" % VER)
-    ok(os.path.isfile(run), "存在 机房还原软件_%s_一键安装包.run" % VER)
+    mdeb = os.path.join(DIST, "课堂管理端_%s_双击安装.deb" % VER)
+    cdeb = os.path.join(DIST, "课堂客户端_%s_双击安装.deb" % VER)
+    run = os.path.join(DIST, "课堂管理系统_%s_一键安装包.run" % VER)
+    ok(os.path.isfile(mdeb), "存在 课堂管理端_%s_双击安装.deb" % VER)
+    ok(os.path.isfile(cdeb), "存在 课堂客户端_%s_双击安装.deb" % VER)
+    ok(os.path.isfile(run), "存在 课堂管理系统_%s_一键安装包.run" % VER)
     for label, deb in (("管理端", mdeb), ("客户端", cdeb)):
         ver = ""
         if os.path.isfile(deb):
@@ -119,16 +119,16 @@ def part_texts():
     print("\n[4. 安装器 / README / 手册 / 帮助同步当前版本]")
     for rel in ("installer/install.sh", "installer/run-header.sh", "installer/install_gui.py"):
         t = open(os.path.join(ROOT, rel), encoding="utf-8").read()
-        ok("LabProtect 1.0" in t and "LabProtect 3.1" not in t
+        ok("ClassProtect 1.0" in t and "ClassProtect 3.1" not in t
            and "软件 3.1 安装向导" not in t,
            "%s 标题/横幅已改为 1.0" % rel)
     VER = _cur_ver()
     rd = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     ok(("当前正式版本：**%s**" % VER) in rd
-       and ("机房还原管理端_%s_双击安装.deb" % VER) in rd,
+       and ("课堂管理端_%s_双击安装.deb" % VER) in rd,
        "README 写明当前正式版本 %s 与安装包文件名" % VER)
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
-    html = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
+    html = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"), encoding="utf-8").read()
     ok(("当前版本：**%s**" % VER) in md, "使用手册 md 写明当前版本 %s" % VER)
     ok("当前版本：" in html and ("<strong>%s</strong>" % VER) in html,
        "使用手册 html 写明当前版本 %s" % VER)

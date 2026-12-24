@@ -106,8 +106,15 @@ def _desktop_dir():
 
 
 def export_dir():
-    """保存截图/白板等导出文件的位置：真实用户桌面/机房还原（不用 /root）。"""
-    d = os.path.join(_desktop_dir(), "机房还原")
+    """保存截图/白板等导出文件的位置：真实用户桌面/课堂管理系统（不用 /root）。"""
+    d = os.path.join(_desktop_dir(), "课堂管理系统")
+    # 1.0.8 改名兼容：老目录「机房还原」首次运行时自动改名为新目录，已保存文件不丢
+    try:
+        _old_save = os.path.join(_desktop_dir(), "机房还原")
+        if not os.path.isdir(d) and os.path.isdir(_old_save):
+            os.rename(_old_save, d)
+    except Exception:
+        pass
     try:
         os.makedirs(d, exist_ok=True)
     except Exception:
@@ -279,7 +286,7 @@ class 屏幕笔(QWidget):
             path = os.path.join(d, "屏幕批注-%s.jpg" % time.strftime("%Y%m%d-%H%M%S"))
             if base.save(path, "JPG", 90):
                 _fix_owner(path)
-                self._flash("已保存到桌面「机房还原」：%s" % path)
+                self._flash("已保存到桌面「课堂管理系统」：%s" % path)
             else:
                 self._flash("保存失败：无法写入 %s" % path)
         except Exception as e:

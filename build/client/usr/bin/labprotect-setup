@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原客户端配置工具（入口）。
+"""课堂客户端配置工具（入口）。
 
 真正的实现在 /opt/labprotect/labprotect-setup，这里只做转发。
 

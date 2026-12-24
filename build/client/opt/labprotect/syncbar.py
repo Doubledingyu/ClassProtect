@@ -49,7 +49,7 @@ def main():
     app = QApplication(sys.argv)
     try:
         import fontsetup
-        fontsetup.apply(app, "labprotect-syncbar", "机房还原")
+        fontsetup.apply(app, "labprotect-syncbar", "课堂管理系统")
     except Exception:
         app.setApplicationName("labprotect-syncbar")
     bar = SyncBar()

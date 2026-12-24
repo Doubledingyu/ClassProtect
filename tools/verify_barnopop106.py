@@ -98,10 +98,10 @@ def part_static():
     if os.path.isfile(os.path.join(WIN, "VERSION")):
         wv = open(os.path.join(WIN, "VERSION"), encoding="utf-8").read().strip()
         ok(wv == ver, "Windows 客户端 VERSION 同步=%s" % ver, wv)
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
     ok(("**%s**" % ver) in md and "不会再把主窗口弹出来" in md,
        "使用手册写明 1.0.6 且说明悬浮条命令不再弹主窗口")
-    for hp in (os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"),
+    for hp in (os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"),
                os.path.join(ROOT, "build", "client", "opt", "labprotect", "assets", "help", "index.html"),
                os.path.join(ROOT, "build", "manager", "opt", "labprotect-manager", "assets", "help", "index.html")):
         h = open(hp, encoding="utf-8").read() if os.path.isfile(hp) else ""

@@ -124,7 +124,7 @@ def part_licenses():
            "许可证全文 %s（%s）" % (fn, kw))
     lic = os.path.join(ROOT, "LICENSE")
     lt = open(lic, encoding="utf-8").read() if os.path.isfile(lic) else ""
-    ok(os.path.isfile(lic) and lt.startswith("机房还原管理系统（LabProtect）")
+    ok(os.path.isfile(lic) and lt.startswith("课堂管理系统（ClassProtect）")
        and "Copyright (C) 2026 吴丁丁" in lt and "13080232879" in lt
        and "491261694@qq.com" in lt and "GPL-3.0-only" in lt
        and "GNU GENERAL PUBLIC LICENSE" in lt and "Version 3, 29 June 2007" in lt,
@@ -284,8 +284,8 @@ def part_trees():
 
 def part_manual():
     print("\n[6. 使用手册与包内帮助同步 GPL-3.0 说明]")
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
-    html = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
+    html = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"), encoding="utf-8").read()
     ok("### 2.5 软件使用许可与免责协议（GPL-3.0 开源版）" in md
        and "GNU General Public License version 3（GPL-3.0）" in md
        and "对应源代码" in md and "不得附加" in md and "licenses/GPL-3.0.txt" in md,

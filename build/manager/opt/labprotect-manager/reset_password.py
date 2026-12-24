@@ -116,7 +116,7 @@ def reset_admin_password(db_path, pw, files=None, owner=""):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="重置机房还原管理端管理员密码")
+    ap = argparse.ArgumentParser(description="重置课堂管理端管理员密码")
     ap.add_argument("--owner", default="", help="管理员所在的桌面用户（sudo 时自动带 SUDO_USER）")
     ap.add_argument("--db", default="", help="指定 manager.db 路径（默认自动查找）")
     ap.add_argument("--file", default="", help="初始密码文件路径（默认 /etc/labprotect/initial-password）")
@@ -148,7 +148,7 @@ def main(argv=None):
     print("  管理员密码已重置")
     print("  数据库：%s" % db_path)
     print("  新临时密码：%s" % pw)
-    print("  请保存此密码，然后重新打开「机房还原管理端」：")
+    print("  请保存此密码，然后重新打开「课堂管理端」：")
     print("  向导会要求输入此临时密码，并设置新的管理员账号和密码。")
     print("=" * 68)
     return 0

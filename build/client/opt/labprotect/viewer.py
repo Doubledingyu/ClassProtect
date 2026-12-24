@@ -103,8 +103,8 @@ def _desktop_dir():
 
 
 def export_dir():
-    """保存截图/白板等导出文件的位置：真实用户桌面/机房还原（不用 /root）。"""
-    d = os.path.join(_desktop_dir(), "机房还原")
+    """保存截图/白板等导出文件的位置：真实用户桌面/课堂管理系统（不用 /root）。"""
+    d = os.path.join(_desktop_dir(), "课堂管理系统")
     try:
         os.makedirs(d, exist_ok=True)
     except Exception:
@@ -281,7 +281,7 @@ class TopBar(QWidget):
 class Viewer(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("机房还原")
+        self.setWindowTitle("课堂管理系统")
         # 绕过窗口管理器：接收广播/演示时不进任务栏、不被 Alt+Tab 切走
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                             | Qt.X11BypassWindowManagerHint)
@@ -439,7 +439,7 @@ class Viewer(QWidget):
         if out is not None and out.save(path, "JPG", 88):
             _fix_owner(path)
             QMessageBox.information(self, "已保存",
-                                    "截图已保存到桌面「机房还原」：\n%s" % path)
+                                    "截图已保存到桌面「课堂管理系统」：\n%s" % path)
         else:
             QMessageBox.warning(self, "保存失败", "无法写入：%s" % path)
 

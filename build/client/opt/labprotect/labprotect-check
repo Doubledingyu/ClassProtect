@@ -1,8 +1,8 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# 机房还原客户端自检工具（从云电脑老版本合并，适配 3.1 通用包）
-echo "== 机房还原客户端自检 =="
+# 课堂客户端自检工具（从云电脑老版本合并，适配 3.1 通用包）
+echo "== 课堂客户端自检 =="
 echo
 echo "-- 服务状态 --"
 if command -v systemctl >/dev/null 2>&1; then

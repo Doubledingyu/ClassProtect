@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""LabProtect 1.0 图形化安装入口：双击 .run 后弹出，全程不用命令。"""
+"""ClassProtect 1.0 图形化安装入口：双击 .run 后弹出，全程不用命令。"""
 import os
 import shutil
 import subprocess
@@ -65,9 +65,9 @@ def register_installer_desktop(icon_src):
             f.write(
                 "[Desktop Entry]\n"
                 "Type=Application\n"
-                "Name=机房还原安装向导\n"
-                "Name[zh_CN]=机房还原安装向导\n"
-                "Comment=机房还原软件安装向导\n"
+                "Name=课堂管理系统安装向导\n"
+                "Name[zh_CN]=课堂管理系统安装向导\n"
+                "Comment=课堂管理系统安装向导\n"
                 "Exec=/bin/true\n"
                 "Icon=%s\n"
                 "Terminal=false\n"
@@ -101,7 +101,7 @@ def run_cmd(args, timeout=900):
 class InstallWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("机房还原软件 1.0 安装向导")
+        self.setWindowTitle("课堂管理系统 1.0 安装向导")
         self.setMinimumWidth(620)
         self.setMinimumHeight(460)
         try:
@@ -162,8 +162,8 @@ class InstallWindow(QWidget):
             self.log(err.strip())
         if code == 0:
             QMessageBox.information(self, "安装完成", f"{names[mode]}安装完成。\n\n"
-                                    "教师机：双击桌面“机房还原管理端”启动。\n"
-                                    "学生机：双击桌面“机房还原客户端配置”填表。")
+                                    "教师机：双击桌面“课堂管理端”启动。\n"
+                                    "学生机：双击桌面“课堂客户端配置”填表。")
         elif code in (126, 127) and "pkexec" in (err or ""):
             QMessageBox.critical(self, "授权失败", "已取消授权或系统缺少 pkexec。")
         else:
@@ -198,8 +198,8 @@ def main():
         pass
     try:
         app.setApplicationName("labprotect-installer")
-        app.setApplicationDisplayName("机房还原安装向导")
-        app.setOrganizationName("LabProtect")
+        app.setApplicationDisplayName("课堂管理系统安装向导")
+        app.setOrganizationName("ClassProtect")
         if hasattr(app, "setDesktopFileName"):
             app.setDesktopFileName("labprotect-installer")
     except Exception:

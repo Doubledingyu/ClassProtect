@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# 机房系统还原系统 - 客户端安装脚本 v2（银河麒麟/兆芯）
+# 课堂管理系统 - 客户端安装脚本 v2（银河麒麟/兆芯）
 # 用法: sudo bash install-agent.sh http://<管理端IP>:8600 [功能室名] [管理密码]
 # 管理密码必须与管理端登录密码一致（用于危险命令校验）
 set -e

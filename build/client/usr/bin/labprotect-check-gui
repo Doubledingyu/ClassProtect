@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原客户端 - 图形化自检工具（双击桌面图标即可，不需要命令）。"""
+"""课堂客户端 - 图形化自检工具（双击桌面图标即可，不需要命令）。"""
 import os
 import shutil
 import subprocess
@@ -35,7 +35,7 @@ def run_check():
 class CheckWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("机房还原客户端自检")
+        self.setWindowTitle("课堂客户端自检")
         self.setMinimumWidth(680)
         self.setMinimumHeight(480)
 
@@ -85,7 +85,7 @@ def main():
     app = QApplication(sys.argv)
     try:
         import fontsetup
-        fontsetup.apply(app, "labprotect-check", "机房还原客户端自检")
+        fontsetup.apply(app, "labprotect-check", "课堂客户端自检")
     except Exception:
         try:
             from PyQt5.QtGui import QIcon

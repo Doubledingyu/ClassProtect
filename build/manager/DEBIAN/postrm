@@ -51,7 +51,7 @@ if [ "$ACTION" = "remove" ] || [ "$ACTION" = "purge" ]; then
   # 安装时放的桌面快捷方式（只删本包创建的那个文件名）
   for UHOME in "${R}"/home/*; do
     [ -d "$UHOME" ] || continue
-    rm -f "$UHOME/桌面/机房还原管理端.desktop" "$UHOME/Desktop/机房还原管理端.desktop" 2>/dev/null || true
+    rm -f "$UHOME/桌面/课堂管理端.desktop" "$UHOME/Desktop/课堂管理端.desktop" 2>/dev/null || true
   done
 
   # 只有本机没装客户端时，才清理两包旧版共用的菜单入口 / 帮助目录 / 图标

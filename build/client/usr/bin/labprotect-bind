@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 # ==============================================================
-#  机房还原客户端 —— 手动绑定管理端地址
+#  课堂客户端 —— 手动绑定管理端地址
 #
 #  用在"自动查找搜不到，但我知道管理端 IP"的场景。
 #  它不走广播、不做网段扫描，只认你给的这一个地址，把它走通就完事。
@@ -77,7 +77,7 @@ PYPROBE
 then
   C_ERR "连不上 ${HOST}:${PORT}"
   echo "  可能是："
-  echo "   · 管理端没启动（教师机上双击「机房还原管理端」）"
+  echo "   · 管理端没启动（教师机上双击「课堂管理端」）"
   echo "   · 端口不是 ${PORT}（看管理端窗口顶部的地址）"
   echo "   · 两台机器不在同一网段，或交换机/防火墙拦了 TCP ${PORT}"
   echo "  先用这条确认：curl -s --max-time 3 ${BASE}/api/health"
@@ -86,7 +86,7 @@ fi
 C_OK "TCP ${HOST}:${PORT} 可以连接"
 
 echo
-echo "== 2/4 确认对面是机房还原管理端 =="
+echo "== 2/4 确认对面是课堂管理端 =="
 HEALTH=$(timeout 4 curl -s --noproxy '*' --max-time 4 "${BASE}/api/health" 2>/dev/null)
 case "$HEALTH" in
   *labprotect-manager*) C_OK "确认是管理端：$HEALTH" ;;
@@ -95,7 +95,7 @@ case "$HEALTH" in
     echo "  如果管理端改过端口，请用管理端窗口上显示的那个端口。"
     exit 3 ;;
   *)
-    C_ERR "端口通了，但对面不是机房还原管理端：${HEALTH:0:80}"
+    C_ERR "端口通了，但对面不是课堂管理端：${HEALTH:0:80}"
     exit 3 ;;
 esac
 

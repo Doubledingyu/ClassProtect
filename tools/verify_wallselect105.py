@@ -104,10 +104,10 @@ def part_static():
     if os.path.isfile(os.path.join(WIN, "VERSION")):
         wv = open(os.path.join(WIN, "VERSION"), encoding="utf-8").read().strip()
         ok(wv == ver, "Windows 客户端 VERSION 同步=%s" % ver, wv)
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
     ok(("**%s**" % ver) in md and "单击任意卡片" in md and "Ctrl+单击" in md and "取消全部勾选" in md,
        "使用手册已写明 1.0.5 新勾选操作方式")
-    for hp in (os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"),
+    for hp in (os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"),
                os.path.join(ROOT, "build", "client", "opt", "labprotect", "assets", "help", "index.html"),
                os.path.join(ROOT, "build", "manager", "opt", "labprotect-manager", "assets", "help", "index.html")):
         h = open(hp, encoding="utf-8").read() if os.path.isfile(hp) else ""

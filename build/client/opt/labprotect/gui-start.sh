@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# 机房还原客户端 - 图形入口启动器
+# 课堂客户端 - 图形入口启动器
 # 用法: gui-start.sh setup|check
 # 说明: 以当前登录用户身份运行 GUI（不提权）。需要 root 的写配置/读日志动作，
 #       由 GUI 内部再调用 pkexec 执行命令行程序（命令行不受图形会话限制）。
@@ -10,8 +10,8 @@
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 case "${1:-setup}" in
-  setup) TITLE="机房还原客户端配置"; PY="$HERE/labprotect-setup-gui.py" ;;
-  check) TITLE="机房还原客户端自检"; PY="$HERE/labprotect-check-gui.py" ;;
+  setup) TITLE="课堂客户端配置"; PY="$HERE/labprotect-setup-gui.py" ;;
+  check) TITLE="课堂客户端自检"; PY="$HERE/labprotect-check-gui.py" ;;
   *) echo "用法: $0 setup|check" >&2; exit 2 ;;
 esac
 
@@ -55,8 +55,8 @@ PYEOF
     notify-send -u normal "$t" "$b" 2>/dev/null && return 0
   fi
   if command -v xmessage >/dev/null 2>&1; then   # 最后兜底只用英文，避免乱码
-    xmessage -center -title "LabProtect Client" \
-      "LabProtect client failed. See log: $LOG" 2>/dev/null
+    xmessage -center -title "ClassProtect Client" \
+      "ClassProtect client failed. See log: $LOG" 2>/dev/null
   fi
   echo "[$t] $b" >&2
 }
@@ -66,7 +66,7 @@ if [ -z "$PYBIN" ]; then
 "没有找到可用的图形组件（包内自带运行时与系统 PyQt5 都不可用）。
 
 可能是安装包不完整，建议重新安装客户端：
-    sudo dpkg -i 机房还原客户端_*_双击安装.deb
+    sudo dpkg -i 课堂客户端_*_双击安装.deb
 
 若确实要用系统组件，可执行：
     sudo apt install -y python3-pyqt5"
@@ -75,7 +75,7 @@ fi
 
 if [ ! -f "$PY" ]; then
   msg_box "$TITLE - 组件缺失" "找不到程序文件：$PY
-请重新安装机房还原客户端安装包。"
+请重新安装课堂客户端安装包。"
   exit 1
 fi
 

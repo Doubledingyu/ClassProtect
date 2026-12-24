@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 """
-机房系统还原管理服务 v1.0
+课堂管理服务 v1.0
 兼容银河麒麟 V10 / ARM64 / x86_64，仅依赖 Python 标准库 + common.security。
 替换原 FastAPI/uvicorn 实现，解决麒麟系统源缺少 FastAPI 导致管理端无法启动的问题。
 """
@@ -63,7 +63,7 @@ def _pick_data_dir():
     raise RuntimeError("找不到可写的数据目录，请检查 %s 的权限" % "/var/lib/labprotect")
 
 
-def _read_version(default="1.0.7"):
+def _read_version(default="1.0.8"):
     """版本号只由打包写入一次（程序目录下的 VERSION 文件）。
 
     以前 version 字面量散落在 server.py / manager.py / 界面提示里，
@@ -117,7 +117,7 @@ def _teacher_desktop_dir():
 
 
 def _pick_submit_dir():
-    """学生上交文件的存放根目录：教师机桌面「机房还原/学生提交」。
+    """学生上交文件的存放根目录：教师机桌面「课堂管理系统/学生提交」。
 
     可用 LABPROTECT_SUBMIT_DIR 覆盖（自动化测试用临时目录）；桌面目录不存在时
     退回数据目录 submissions，保证任何环境都能收作业。
@@ -127,7 +127,15 @@ def _pick_submit_dir():
         return env
     desk = _teacher_desktop_dir()
     if desk:
-        return os.path.join(desk, "机房还原", "学生提交")
+        _new_root = os.path.join(desk, "课堂管理系统")
+        # 1.0.8 改名兼容：老版本在桌面「机房还原/学生提交」，自动改名为新目录，已收的作业不丢
+        try:
+            _old_root = os.path.join(desk, "机房还原")
+            if not os.path.isdir(_new_root) and os.path.isdir(_old_root):
+                os.rename(_old_root, _new_root)
+        except Exception:
+            pass
+        return os.path.join(_new_root, "学生提交")
     return os.path.join(DATA_DIR, "submissions")
 
 
@@ -912,7 +920,7 @@ class Req:
 
 class ApiHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "LabProtect/3.1"
+    server_version = "ClassProtect/3.1"
 
     def log_message(self, fmt, *args):
         pass
@@ -3677,7 +3685,7 @@ def _enable_file_log(path):
 if __name__ == "__main__":
     _enable_file_log(os.path.join(DATA_DIR, "labprotect-server.log"))
     port = int(os.environ.get("LABPROTECT_PORT", "8600"))
-    print(f"LabProtect 管理服务已启动: http://0.0.0.0:{port}", flush=True)
+    print(f"ClassProtect 管理服务已启动: http://0.0.0.0:{port}", flush=True)
     start_server(port)
     while True:
         time.sleep(3600)

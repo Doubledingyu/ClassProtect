@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原客户端 - 图形化配置向导（学生机双击桌面图标即可使用）。
+"""课堂客户端 - 图形化配置向导（学生机双击桌面图标即可使用）。
 
 不需要输入任何命令。填写管理端地址、机房名称、管理员密码后，
 点击“应用到本机”即可完成配置、注册并启动客户端服务。
@@ -77,7 +77,7 @@ class SetupWindow(QWidget):
     def __init__(self):
         super().__init__()
         conf = load_conf()
-        self.setWindowTitle("机房还原客户端配置向导")
+        self.setWindowTitle("课堂客户端配置向导")
         self.setMinimumWidth(560)
         self.setMinimumHeight(420)
 
@@ -227,7 +227,7 @@ def main():
     app = QApplication(sys.argv)
     try:
         import fontsetup
-        fontsetup.apply(app, "labprotect-client-setup", "机房还原客户端配置")
+        fontsetup.apply(app, "labprotect-client-setup", "课堂客户端配置")
     except Exception:
         try:
             from PyQt5.QtGui import QIcon

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>机房还原管理系统 使用手册</title><style>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>课堂管理系统 使用手册</title><style>
 body{margin:0;background:#F7F8FA;color:#1F2329;font-family:"Noto Sans CJK SC","Source Han Sans SC","WenQuanYi Micro Hei",sans-serif;font-size:15px;line-height:1.85}
 .wrap{max-width:1020px;margin:0 auto;background:#fff;padding:34px 48px 60px;box-shadow:0 0 0 1px #E0E4EA}
 h1{font-size:28px;margin:0 0 6px;color:#1A5FB4;letter-spacing:1px;border-bottom:3px solid #3D8FF5;padding-bottom:14px}
@@ -17,8 +17,8 @@ img.shot{max-width:100%;border:1px solid #E0E4EA;border-radius:8px;box-shadow:0 
 strong{color:#1F2329}
 hr{border:none;border-top:1px solid #E8EBF0;margin:26px 0}
 </style></head><body><div class="wrap">
-<h1>机房还原管理系统 使用手册</h1>
-<p>当前版本：<strong>1.0.7</strong>（版本号自 1.0.0 起为正式版本线，延续此前 3.1.x 的全部功能；1.0.1 修复学生端悬浮栏更新后点击无反应；1.0.2 修复学生机远程控制后鼠标左键卡住点不动、键盘不能用并重做 Windows 一体机客户端；1.0.3 修复教师端「关闭软件」误关学生机桌面会话组件后点关机/注销/重启无反应；1.0.4 修复“广播本机屏幕”把同功能室未勾选的学生也拉进广播，改为只向勾选的学生机广播；1.0.5 优化监控视图勾选操作——单击卡片单选、Ctrl 加选/减选、Shift 连选、点空白取消全部（不再全选）、拖动框选，操作习惯对齐常见机房软件；1.0.6 修复主窗口收起到顶部悬浮条后，点悬浮条里的文件分发/文件收集/远程命令（键鼠同步等）又把主界面弹出来的问题——现在只执行命令或弹独立小窗口，不再弹主窗口；1.0.7 修复键鼠同步窗口的“同步目标”不跟随全选/改选（仍按打开窗口时的旧勾选）——现在目标实时跟随当前勾选，点开始前再刷新一次；安装包文件名中的版本号同步为 1.0.7）</p>
+<h1>课堂管理系统 使用手册</h1>
+<p>当前版本：<strong>1.0.8</strong>（版本号自 1.0.0 起为正式版本线，延续此前 3.1.x 的全部功能；1.0.1 修复学生端悬浮栏更新后点击无反应；1.0.2 修复学生机远程控制后鼠标左键卡住点不动、键盘不能用并重做 Windows 一体机客户端；1.0.3 修复教师端「关闭软件」误关学生机桌面会话组件后点关机/注销/重启无反应；1.0.4 修复“广播本机屏幕”把同功能室未勾选的学生也拉进广播，改为只向勾选的学生机广播；1.0.5 优化监控视图勾选操作——单击卡片单选、Ctrl 加选/减选、Shift 连选、点空白取消全部（不再全选）、拖动框选，操作习惯对齐常见机房软件；1.0.6 修复主窗口收起到顶部悬浮条后，点悬浮条里的文件分发/文件收集/远程命令（键鼠同步等）又把主界面弹出来的问题——现在只执行命令或弹独立小窗口，不再弹主窗口；1.0.7 修复键鼠同步窗口的“同步目标”不跟随全选/改选（仍按打开窗口时的旧勾选）——现在目标实时跟随当前勾选，点开始前再刷新一次；1.0.8 软件更名为「课堂管理系统（ClassProtect）」：界面/安装包/文档统一改名，桌面保存目录改为「课堂管理系统」并自动迁移旧「机房还原」目录；安装包文件名中的版本号同步为 1.0.8）</p>
 <h2>一、系统概述</h2>
 <p>本系统用于机房教学与设备管理，由三部分组成：</p>
 <ul>
@@ -34,13 +34,13 @@ hr{border:none;border-top:1px solid #E8EBF0;margin:26px 0}
 <p>在教师机上安装管理端，建立本机管理服务与学生机接入地址。</p>
 <p><strong>操作步骤</strong></p>
 <ol>
-<li>双击“机房还原管理端”安装包（<code>.deb</code>）或“一键安装包”（<code>.run</code>），按提示完成安装；也可在终端执行：</li>
+<li>双击“课堂管理端”安装包（<code>.deb</code>）或“一键安装包”（<code>.run</code>），按提示完成安装；也可在终端执行：</li>
 </ol>
 <p>   ```bash</p>
-<p>   sudo dpkg -i 机房还原管理端_版本号_双击安装.deb</p>
+<p>   sudo dpkg -i 课堂管理端_版本号_双击安装.deb</p>
 <p>   ```</p>
 <ol>
-<li>安装完成后，从桌面或开始菜单打开“机房还原管理端”。</li>
+<li>安装完成后，从桌面或开始菜单打开“课堂管理端”。</li>
 <li>首次打开管理端进入“首次使用向导”，按顺序完成：</li>
 </ol>
 <ul>
@@ -71,10 +71,10 @@ hr{border:none;border-top:1px solid #E8EBF0;margin:26px 0}
 <p>在银河麒麟学生机上安装客户端，使其自动发现或手动连接教师机管理端，并随开机自动运行。</p>
 <p><strong>操作步骤</strong></p>
 <ol>
-<li>双击“机房还原客户端”安装包（<code>.deb</code>）或“一键安装包”（<code>.run</code>）安装；也可在终端执行：</li>
+<li>双击“课堂客户端”安装包（<code>.deb</code>）或“一键安装包”（<code>.run</code>）安装；也可在终端执行：</li>
 </ol>
 <p>   ```bash</p>
-<p>   sudo dpkg -i 机房还原客户端_版本号_双击安装.deb</p>
+<p>   sudo dpkg -i 课堂客户端_版本号_双击安装.deb</p>
 <p>   ```</p>
 <ol>
 <li>学生机连接管理端有两种方式：</li>
@@ -133,10 +133,10 @@ hr{border:none;border-top:1px solid #E8EBF0;margin:26px 0}
 </ol>
 <p><strong>注意事项</strong></p>
 <ul>
-<li>一体机可使用的功能：屏幕广播（桌面“LabProtect-Broadcast”快捷方式也可手动打开）、教师消息弹窗、锁屏/解锁、批量打开软件、键鼠同步（鼠标跟随、同步点击/按键、同步输入文字）、监控截图、资产信息采集、远程关机/重启、批量装/更新/卸载软件（通过 Windows winget，需联网或本地源）、文件分发（收到 <code>桌面\labshare</code> 文件夹）。</li>
+<li>一体机可使用的功能：屏幕广播（桌面“ClassProtect-Broadcast”快捷方式也可手动打开）、教师消息弹窗、锁屏/解锁、批量打开软件、键鼠同步（鼠标跟随、同步点击/按键、同步输入文字）、监控截图、资产信息采集、远程关机/重启、批量装/更新/卸载软件（通过 Windows winget，需联网或本地源）、文件分发（收到 <code>桌面\labshare</code> 文件夹）。</li>
 <li><strong>Windows 一体机客户端（重做版）不包含冻结、解冻、一键还原、多点还原、建立还原点等磁盘还原保护功能</strong>：客户端内没有相关功能入口与实现；管理端若向 Windows 一体机下发这些指令，客户端会直接忽略并回报“Windows 一体机不包含冻结/还原功能，已忽略该指令”。如需防篡改，请使用一体机自带的还原卡/保护卡，或单独部署 Windows 还原软件。</li>
 <li>USB 管控等系统级操作在 Windows 端默认只提示、不强制执行；如需启用，由信息中心评估后单独配置。</li>
-<li>要退出一体机控制：双击桌面 <code>LabProtect-Setup.lnk</code>，点“取消自启并退出系统”。彻底卸载时删除客户端文件夹和桌面两个快捷方式即可。</li>
+<li>要退出一体机控制：双击桌面 <code>ClassProtect-Setup.lnk</code>，点“取消自启并退出系统”。彻底卸载时删除客户端文件夹和桌面两个快捷方式即可。</li>
 </ul>
 <h3>2.4 升级与卸载</h3>
 <p><strong>功能说明</strong></p>
@@ -424,7 +424,7 @@ hr{border:none;border-top:1px solid #E8EBF0;margin:26px 0}
 <li>关于窗口显示：</li>
 </ol>
 <ul>
-<li>软件名称：机房还原管理系统（LabProtect），以及当前版本号；</li>
+<li>软件名称：课堂管理系统（ClassProtect），以及当前版本号；</li>
 <li>开发者：吴丁丁；</li>
 <li>电话 / 微信：13080232879（微信同号）；</li>
 <li>电子邮箱：491261694@qq.com；</li>
@@ -753,7 +753,7 @@ sudo iptables -D OUTPUT &lt;行号&gt;
 <p>  ```</p>
 <p>  可请信息中心协助。</p>
 <ul>
-<li><strong>更换机房或教师机 IP</strong>：双击桌面 <code>LabProtect-Setup.lnk</code> 打开配置窗口，重新填写地址并点“加入控制系统”。</li>
+<li><strong>更换机房或教师机 IP</strong>：双击桌面 <code>ClassProtect-Setup.lnk</code> 打开配置窗口，重新填写地址并点“加入控制系统”。</li>
 <li><strong>提示“Windows 一体机不包含冻结/还原功能”</strong>：Windows 客户端已去掉冻结/还原功能，属于正常提示，不需要处理；如需还原保护请用还原卡或第三方还原软件。</li>
 </ul>
 <h3>6.7 运行维护建议</h3>

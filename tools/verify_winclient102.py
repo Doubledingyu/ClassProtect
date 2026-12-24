@@ -135,10 +135,10 @@ def part_static():
     ok("start \"\" pythonw" in bat or "start \"\" python" in bat,
        "1_双击安装.bat 用 pythonw/python 静默启动配置窗口")
     txt = open(os.path.join(WIN, "使用说明.txt"), encoding="utf-8-sig").read()
-    ok("冻结" in txt and "不包含" in txt and "labshare" in txt and "LabProtect-Broadcast" in txt,
+    ok("冻结" in txt and "不包含" in txt and "labshare" in txt and "ClassProtect-Broadcast" in txt,
        "使用说明写明功能范围、不包含冻结/还原与快捷方式")
 
-    man = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"),
+    man = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"),
                encoding="utf-8").read()
     ok("Windows 一体机客户端（重做版）不包含冻结、解冻" in man
        and "Windows 一体机不包含冻结/还原功能" in man,
@@ -363,7 +363,11 @@ def part_integration():
                     return r
             return None
 
-        row = wait_until(_machine, timeout=12, step=0.3)
+        def _machine_hb():
+            r = _machine()
+            # 注册后要等一次心跳才带上 client_ver；等到了再看值，避免注册抢在心跳前导致偶发误报
+            return r if (r and r.get("client_ver")) else None
+        row = wait_until(_machine_hb, timeout=12, step=0.3) or _machine()
         ok(bool(row) and row.get("room") == "Win机房A",
            "Windows 客户端注册成功并出现在机器列表（机房 Win机房A）",
            row.get("hostname") if row else None)

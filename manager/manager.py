@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 """
-机房系统还原系统 - 管理端桌面程序 v1.0
+课堂管理系统 - 管理端桌面程序 v1.0
 功能：还原管控（冻结/解冻/一键还原/多点还原/定时还原）、密码安全体系、
       功能室分组、锁屏/解锁、消息、文件分发、USB管控、关机重启、
       批量装机/卸载/系统更新、监控终端（实时截图）、广播教学、
@@ -317,11 +317,19 @@ def _user_desktop():
 
 
 def export_dir(create=True):
-    """白板/屏幕笔/拍照/下载/导出文件的默认保存目录：桌面/机房还原。
+    """白板/屏幕笔/拍照/下载/导出文件的默认保存目录：桌面/课堂管理系统。
 
-    统一放在桌面的「机房还原」文件夹里，老师一眼就能找到。
+    统一放在桌面的「课堂管理系统」文件夹里，老师一眼就能找到。
     """
-    d = os.path.join(_user_desktop(), "机房还原")
+    d = os.path.join(_user_desktop(), "课堂管理系统")
+    # 1.0.8 改名兼容：老版本保存目录叫「机房还原」，首次运行时自动改名成新目录，
+    # 老师之前存的白板/截图/作业文件不丢（只在旧目录存在且新目录不存在时迁移）。
+    try:
+        _old_save = os.path.join(_user_desktop(), "机房还原")
+        if not os.path.isdir(d) and os.path.isdir(_old_save):
+            os.rename(_old_save, d)
+    except Exception:
+        pass
     if create:
         try:
             os.makedirs(d, exist_ok=True)
@@ -356,7 +364,7 @@ def _mime_local_paths(mime):
     except Exception:
         pass
     return out
-def _read_app_ver(default="1.0.7"):
+def _read_app_ver(default="1.0.8"):
     try:
         with open(os.path.join(APP_DIR, "VERSION"), "r", encoding="utf-8") as f:
             v = f.read().strip()
@@ -1395,7 +1403,7 @@ class WhiteBoardDialog(QDialog):
             if self.canvas.grab().save(path, "PNG"):
                 _fix_owner(path)
                 QMessageBox.information(self, "已保存",
-                                        "白板图片已保存到桌面「机房还原」文件夹：\n%s" % path)
+                                        "白板图片已保存到桌面「课堂管理系统」文件夹：\n%s" % path)
             else:
                 QMessageBox.warning(self, "保存失败", "无法写入：%s" % path)
 
@@ -1520,13 +1528,13 @@ class PaperDialog(QDialog):
 # ===================== 3.1.123 首次安装初始化向导 =====================
 DISCLAIMER_VERSION = "5"
 # 开发者与软件信息（关于窗口、协议、安装提示、手册统一使用这一份）
-SOFTWARE_NAME = "机房还原管理系统（LabProtect）"
+SOFTWARE_NAME = "课堂管理系统（ClassProtect）"
 DEVELOPER_NAME = "吴丁丁"
 DEVELOPER_PHONE = "13080232879"
 DEVELOPER_WECHAT = "13080232879"
 DEVELOPER_EMAIL = "491261694@qq.com"
 LICENSE_NAME = "GNU General Public License v3.0（GPL-3.0-only）"
-DISCLAIMER_TEXT = """机房还原管理系统 软件使用许可及免责协议（GPL-3.0 开源版）
+DISCLAIMER_TEXT = """课堂管理系统 软件使用许可及免责协议（GPL-3.0 开源版）
 
 第一部分 软件开源许可（GPL-3.0）
 
@@ -1690,7 +1698,7 @@ def show_third_party_dialog(parent=None):
 def make_about_dialog(parent=None):
     """「关于本软件」窗口：显示版本、开发者吴丁丁及联系方式、开源许可。"""
     dlg = QDialog(parent)
-    dlg.setWindowTitle("关于 机房还原管理系统")
+    dlg.setWindowTitle("关于 课堂管理系统")
     dlg.setObjectName("aboutDlg")
     dlg.setFixedSize(560, 500)
     dlg.setStyleSheet(LOGIN_QSS + SETUP_QSS + """
@@ -1840,7 +1848,7 @@ class LoginDialog(QDialog):
 
     def __init__(self, username="admin"):
         super().__init__()
-        self.setWindowTitle("机房还原管理端 - 登录")
+        self.setWindowTitle("课堂管理端 - 登录")
         self.setFixedSize(404, 372)
         self.setObjectName("loginDlg")
         self.setStyleSheet(LOGIN_QSS)
@@ -1873,7 +1881,7 @@ class LoginDialog(QDialog):
 
         tv = QVBoxLayout()
         tv.setSpacing(3)
-        t1 = QLabel("机房还原管理端")
+        t1 = QLabel("课堂管理端")
         t1.setObjectName("loginTitle")
         tv.addWidget(t1)
         t2 = QLabel("银河麒麟 · 教师端  v%s" % APP_VER)
@@ -2003,7 +2011,7 @@ class SetupWizardDialog(QDialog):
     def __init__(self, setup_info=None, parent=None):
         super().__init__(parent)
         self.setObjectName("setupDlg")
-        self.setWindowTitle("机房还原管理端 - 首次使用向导")
+        self.setWindowTitle("课堂管理端 - 首次使用向导")
         self.setFixedSize(740, 610)
         self.setStyleSheet(LOGIN_QSS + SETUP_QSS)
         info = dict(setup_info or {})
@@ -2046,7 +2054,7 @@ class SetupWizardDialog(QDialog):
         hl.setSpacing(12)
         tv = QVBoxLayout()
         tv.setSpacing(2)
-        t1 = QLabel("欢迎使用机房还原管理系统")
+        t1 = QLabel("欢迎使用课堂管理系统")
         t1.setObjectName("setupTitle")
         tv.addWidget(t1)
         t2 = QLabel("首次安装请先完成初始化：阅读并同意软件使用许可协议 → 管理员账号密码 → 创建班级 → 部署学生机")
@@ -2286,7 +2294,7 @@ class SetupWizardDialog(QDialog):
         v.addWidget(self.auto_cb)
 
         tips = QLabel(
-            "1. 把「机房还原客户端」安装包（机房还原客户端_*.deb）拷到学生机双击安装，"
+            "1. 把「课堂客户端」安装包（课堂客户端_*.deb）拷到学生机双击安装，"
             "装完会自动发现本管理端并加入默认班级，无需手工填写地址和密码。\n"
             "2. 也可以在「设置」页复制内部安装命令，或查看/刷新管理端地址。\n"
             "3. 忘记管理员密码时，在教师机终端执行 sudo labprotect-manager --reset-password，"
@@ -7090,7 +7098,7 @@ class TeacherBar(QWidget):
         self._modal_seen = False       # 上一拍是否弹着对话框/菜单
         self._modal_grace_until = 0.0  # 对话框刚关掉后的宽限截止时间（不马上收起）
         self._bar_dlgs = []            # 悬浮栏菜单打开的非模态窗口（不挡悬浮栏）
-        self.setWindowTitle("机房还原")
+        self.setWindowTitle("课堂管理系统")
         try:
             # X11BypassWindowManagerHint：不出现在任务栏/Alt+Tab/窗口预览（无感）
             self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
@@ -7137,7 +7145,7 @@ class TeacherBar(QWidget):
             name = "教师端"
         self.name = QLabel(name)
         self.name.setObjectName("tBarName")
-        self.name.setToolTip("机房还原管理端 · 顶部课堂工具栏（按住可左右拖动；点顶部收起后的细黑条或「返回监控视图」打开主窗口）")
+        self.name.setToolTip("课堂管理端 · 顶部课堂工具栏（按住可左右拖动；点顶部收起后的细黑条或「返回监控视图」打开主窗口）")
         h.addWidget(self.name)
 
         self.b_monitor = self._btn("返回监控视图", "退出远程控制/其它视图，回到监控画面墙",
@@ -7724,7 +7732,7 @@ class TeacherBar(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("机房系统还原管理端 v%s — 银河麒麟/兆芯" % APP_VER)
+        self.setWindowTitle("课堂管理端 v%s — 银河麒麟/兆芯" % APP_VER)
         # 默认给足空间，同时设置最小尺寸：小于该尺寸时控件会被压到重叠，
         # 这是之前"按钮行互相压叠、表头文字被切"的根因。
         self.resize(1280, 860)
@@ -8568,7 +8576,7 @@ class MainWindow(QMainWindow):
         v5.addWidget(g7)
         v5.addWidget(QLabel(
             "客户端部署说明：\n"
-            "1. 把「机房还原客户端」deb 拷到学生机双击安装即可，地址与密钥已自动获取；\n"
+            "1. 把「课堂客户端」deb 拷到学生机双击安装即可，地址与密钥已自动获取；\n"
             "2. 「允许免密码自动接入」只对校园内网生效，学生机无需输入管理密码；\n"
             "3. 全部机器部署完成后建议关闭此开关，防止外来电脑自行注册。\n"))
         fold_tip = QLabel(
@@ -8580,7 +8588,7 @@ class MainWindow(QMainWindow):
         hb_exit = QHBoxLayout()
         b_exit = QPushButton("退出管理端")
         b_exit.setObjectName("dangerBtn")
-        b_exit.setToolTip("彻底退出机房还原管理端；教学期间建议只点关闭，收回到顶部悬浮条继续运行")
+        b_exit.setToolTip("彻底退出课堂管理端；教学期间建议只点关闭，收回到顶部悬浮条继续运行")
         b_exit.clicked.connect(lambda: self.force_quit(confirm=True))
         hb_exit.addWidget(b_exit)
         hb_exit.addStretch()
@@ -8752,7 +8760,7 @@ class MainWindow(QMainWindow):
         try:
             dlg = LoginDialog()
             try:
-                dlg.setWindowTitle("机房还原管理端 - 重新登录")
+                dlg.setWindowTitle("课堂管理端 - 重新登录")
                 dlg.err.setText("登录状态已过期，请重新输入管理员密码")
                 if hasattr(dlg, "pw"):
                     dlg.pw.setFocus()
@@ -9574,7 +9582,7 @@ class MainWindow(QMainWindow):
         if confirm:
             if QMessageBox.question(
                     self, "退出管理端",
-                    "确定要退出机房还原管理端吗？\n\n"
+                    "确定要退出课堂管理端吗？\n\n"
                     "退出后将停止本机的管理服务，不再管控学生机；\n"
                     "教学期间建议只点窗口关闭：主窗口会收回到屏幕顶部悬浮条继续运行，\n"
                     "点悬浮条即可重新打开主窗口。\n\n确定退出吗？") != QMessageBox.Yes:
@@ -10689,7 +10697,7 @@ class MainWindow(QMainWindow):
         self.sub_btn_open.clicked.connect(self._sub_open_dir)
         det_box.addWidget(self.sub_btn_open)
         self.sub_btn_open_root = QPushButton("打开学生提交文件夹")
-        self.sub_btn_open_root.setToolTip("打开教师机桌面「机房还原 / 学生提交」，所有学生上交的作业都在这里")
+        self.sub_btn_open_root.setToolTip("打开教师机桌面「课堂管理系统 / 学生提交」，所有学生上交的作业都在这里")
         self.sub_btn_open_root.clicked.connect(self._sub_open_root)
         det_box.addWidget(self.sub_btn_open_root)
         det_box.addSpacing(8)
@@ -11289,7 +11297,7 @@ class MainWindow(QMainWindow):
         QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     def _sub_open_root(self):
-        """打开学生提交总文件夹（教师机桌面「机房还原 / 学生提交」）。"""
+        """打开学生提交总文件夹（教师机桌面「课堂管理系统 / 学生提交」）。"""
         d = ""
         try:
             r = self.api("get", "/api/submissions_dir").json() or {}
@@ -12454,7 +12462,7 @@ class MainWindow(QMainWindow):
             return
         if QMessageBox.question(
                 self, "卸载学生端",
-                f"确定要卸载 {len(tokens)} 台机器上的「机房还原客户端」吗？\n\n"
+                f"确定要卸载 {len(tokens)} 台机器上的「课堂客户端」吗？\n\n"
                 "卸载后这些机器将失去开机还原与教学管控，\n"
                 "需要重新安装 deb 并运行 labprotect-setup 才能恢复。") != QMessageBox.Yes:
             return
@@ -12720,7 +12728,7 @@ class MainWindow(QMainWindow):
         form.addWidget(max_mb)
         tip = QLabel("提示：下发后学生机桌面会弹出「文件提交」窗口，学生可添加文件/文件夹、勾选提交，\n"
                      "也可以把文件/文件夹直接拖进窗口；\n"
-                     "作业会自动存到教师机桌面的「机房还原 / 学生提交」文件夹，按“功能室/机器名”分文件夹，不会互相覆盖。")
+                     "作业会自动存到教师机桌面的「课堂管理系统 / 学生提交」文件夹，按“功能室/机器名”分文件夹，不会互相覆盖。")
         tip.setWordWrap(True)
         tip.setStyleSheet("color:#666;")
         form.addWidget(tip)
@@ -13369,7 +13377,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "暂无地址",
                                 "没检测到局域网地址。\n请先接好网线或连上校内无线，再点「刷新」。")
             return
-        cmd = (f"sudo dpkg -i 机房还原客户端_{APP_VER}_双击安装.deb   # "
+        cmd = (f"sudo dpkg -i 课堂客户端_{APP_VER}_双击安装.deb   # "
                "装完自动接入 %s（功能室 %s）" % (url, self.room_default.text().strip() or "机房1"))
         QApplication.clipboard().setText(cmd)
         QMessageBox.information(self, "已复制",
@@ -13425,7 +13433,7 @@ def _fatal(title, detail):
     msg = "%s\n\n详细信息已写入：\n%s" % (title, logf)
     try:
         app = QApplication.instance() or QApplication(sys.argv[:1])
-        QMessageBox.critical(None, "机房还原管理端 - 启动失败", msg)
+        QMessageBox.critical(None, "课堂管理端 - 启动失败", msg)
         return
     except Exception:
         pass
@@ -13434,7 +13442,7 @@ def _fatal(title, detail):
     # 注意不要用 xmessage：它基于 X11 核心字体，中文会变成一串乱码。
     for cmd in (["zenity", "--error", "--no-wrap", "--text", msg],
                 ["kdialog", "--title", "启动失败", "--error", msg],
-                ["notify-send", "-u", "critical", "机房还原管理端 - 启动失败", msg]):
+                ["notify-send", "-u", "critical", "课堂管理端 - 启动失败", msg]):
         try:
             if subprocess.run(cmd).returncode == 0:
                 return
@@ -13443,7 +13451,7 @@ def _fatal(title, detail):
     # 最后兜底只用英文，保证不会出现乱码提示
     try:
         subprocess.run(["xmessage", "-center",
-                        "LabProtect Manager failed to start.\nSee log: %s" % logf])
+                        "ClassProtect Manager failed to start.\nSee log: %s" % logf])
     except Exception:
         pass
 
@@ -13516,7 +13524,7 @@ def _existing_manager_running(port=None):
 def _activate_existing_manager():
     """把已在运行的管理端窗口切到前台（窗口收在顶部悬浮条里时激活悬浮条）。"""
     import subprocess
-    for title in ("机房系统还原管理端", "机房"):
+    for title in ("课堂管理端", "机房"):
         try:
             subprocess.run(["wmctrl", "-a", title], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=2)
@@ -13546,7 +13554,7 @@ def main():
         _fatal("通信端口 %d 被占用，管理端无法启动" % SERVER_PORT,
                "上一次的管理端可能没有完全退出，或被其他程序占用。\n\n"
                "解决办法（任选其一）：\n"
-               "1. 关掉这个提示后，重新双击桌面「机房还原管理端」图标，\n"
+               "1. 关掉这个提示后，重新双击桌面「课堂管理端」图标，\n"
                "   启动器会自动识别并清理残留进程；\n"
                "2. 在终端执行：pkill -f labprotect-manager 后重新打开；\n"
                "3. 重启电脑。\n\n"
@@ -13559,10 +13567,10 @@ def main():
         return 1
     try:
         app = ManagerApp(sys.argv)
-        # 关键：让任务栏认出这是"机房还原管理端"，而不是 python3
+        # 关键：让任务栏认出这是"课堂管理端"，而不是 python3
         app.setApplicationName(APP_ID)
-        app.setApplicationDisplayName("机房还原管理端")
-        app.setOrganizationName("LabProtect")
+        app.setApplicationDisplayName("课堂管理端")
+        app.setOrganizationName("ClassProtect")
         if hasattr(app, "setDesktopFileName"):
             app.setDesktopFileName(APP_ID)
         _icp = _window_icon_path()

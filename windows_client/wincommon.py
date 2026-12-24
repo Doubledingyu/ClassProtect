@@ -42,7 +42,7 @@ _LOG_LOCK = threading.Lock()
 
 
 def app_version():
-    """版本号：优先读取同目录 VERSION（构建/同步时写入），缺省 1.0.7。"""
+    """版本号：优先读取同目录 VERSION（构建/同步时写入），缺省 1.0.8。"""
     try:
         with open(os.path.join(APP_DIR, "VERSION"), "r", encoding="utf-8") as f:
             v = f.read().strip()
@@ -50,7 +50,7 @@ def app_version():
             return v
     except Exception:
         pass
-    return "1.0.7"
+    return "1.0.8"
 
 
 def ensure_dirs():

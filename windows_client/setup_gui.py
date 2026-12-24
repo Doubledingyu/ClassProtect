@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""Windows 一体机客户端配置窗口（桌面 LabProtect-Setup 快捷方式启动）。
+"""Windows 一体机客户端配置窗口（桌面 ClassProtect-Setup 快捷方式启动）。
 
 功能：
   - 填写/自动发现 管理端地址、机房（功能室）、管理员密码、安装密钥（可选）；
@@ -72,7 +72,7 @@ def main():
 
     conf = wc.load_conf()
     root = tk.Tk()
-    root.title("机房还原 Windows 一体机客户端 配置")
+    root.title("课堂管理系统 Windows 一体机客户端 配置")
     root.geometry("520x420")
     root.resizable(False, False)
     try:
@@ -80,7 +80,7 @@ def main():
     except Exception:
         pass
 
-    tk.Label(root, text="机房还原 · Windows 一体机客户端",
+    tk.Label(root, text="课堂管理系统 · Windows 一体机客户端",
              font=("Microsoft YaHei", 14, "bold")).pack(pady=(16, 4))
     tk.Label(root, text="版本 %s    （不支持冻结/还原功能，仅提供教学管理功能）" % wc.app_version(),
              font=("Microsoft YaHei", 9), fg="#86909C").pack(pady=(0, 12))
@@ -142,7 +142,7 @@ def main():
                                      vars_["password"].get(), vars_["secret"].get())
         if ok:
             status.set("已加入控制系统")
-            messagebox.showinfo("加入成功", msg + "\n\n桌面已创建 LabProtect-Setup（配置）与 LabProtect-Broadcast（广播）。")
+            messagebox.showinfo("加入成功", msg + "\n\n桌面已创建 ClassProtect-Setup（配置）与 ClassProtect-Broadcast（广播）。")
         else:
             status.set("加入失败")
             messagebox.showerror("加入失败", msg)

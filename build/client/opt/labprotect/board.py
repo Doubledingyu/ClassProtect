@@ -134,7 +134,7 @@ class BoardWindow(QWidget):
         self._cache = None            # 已完成笔迹的位图缓存
         self._cache_n = 0
 
-        self.setWindowTitle("机房还原 - 共享白板（观看）")
+        self.setWindowTitle("课堂管理系统 - 共享白板（观看）")
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint)
         self.setObjectName("boardRoot")
         self.setStyleSheet("#boardRoot{background:#FFFFFF;}")

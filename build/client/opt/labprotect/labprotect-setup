@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原客户端 - 配置工具
+"""课堂客户端 - 配置工具
 
 推荐用法（不用记地址、不用输密码，装完 deb 会自动跑一次）：
   sudo labprotect-setup --auto          # 自动发现管理端并完成配置
@@ -113,7 +113,7 @@ def write_auth(value):
 
 def show_status():
     conf = read_conf()
-    c("== 机房还原客户端状态 ==", "36")
+    c("== 课堂客户端状态 ==", "36")
     print(f"  管理端地址 : {conf.get('server', '(未配置)')}")
     print(f"  功能室     : {conf.get('room', '(未配置)')}")
     print(f"  安装密钥   : {'已配置' if conf.get('secret') else '(未配置)'}")
@@ -256,7 +256,7 @@ def finish(server, room, secret, ahash, password=None, restart=True):
 
 def auto_configure(server=None, room=None, password=None, restart=True):
     """不用地址、不用密码：自动发现管理端并完成配置。"""
-    c("== 机房还原客户端自动配置 ==", "36")
+    c("== 课堂客户端自动配置 ==", "36")
     cands = []
     if server:
         if not server.startswith("http"):
@@ -454,7 +454,7 @@ def main():
     if not sys.stdin.isatty():
         c("[错误] 当前不是交互终端，请改用：sudo labprotect-setup --auto", "31")
         return 1
-    c("== 机房还原客户端配置向导 ==", "36")
+    c("== 课堂客户端配置向导 ==", "36")
     show_status()
     print()
     guess = ""

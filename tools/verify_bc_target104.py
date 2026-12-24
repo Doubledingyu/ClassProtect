@@ -276,10 +276,10 @@ def part_static():
         ok(vv == ver, "打包树 %s VERSION=%s" % (tree, ver), vv)
         cc = open(os.path.join(ROOT, "build", tree, "DEBIAN", "control"), encoding="utf-8").read()
         ok(("Version: %s" % ver) in cc, "build/%s/DEBIAN/control Version=%s" % (tree, ver))
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
     ok(("**%s**" % ver) in md and "只向勾选的学生机广播" in md,
        "使用手册写明当前版本 %s 且保留“只向勾选的学生机广播”说明" % ver)
-    for hp in (os.path.join(DIST, "资料", "机房还原管理系统_使用手册.html"),
+    for hp in (os.path.join(DIST, "资料", "课堂管理系统_使用手册.html"),
                os.path.join(ROOT, "build", "client", "opt", "labprotect", "assets", "help", "index.html"),
                os.path.join(ROOT, "build", "manager", "opt", "labprotect-manager", "assets", "help", "index.html")):
         h = open(hp, encoding="utf-8").read() if os.path.isfile(hp) else ""

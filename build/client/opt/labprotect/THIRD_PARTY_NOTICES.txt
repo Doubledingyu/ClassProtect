@@ -1,4 +1,4 @@
-机房还原管理系统（LabProtect）
+课堂管理系统（ClassProtect）
 第三方开源组件与许可声明
 开发者：吴丁丁    电话/微信：13080232879（微信同号）    邮箱：491261694@qq.com
 
@@ -93,5 +93,5 @@ Win32 API（见第一部分第 5 条）。
 PyQt5、requests 等）的源代码请从各项目官方发布渠道获取。
 
 附：完整的开源说明与引用清单（逐项版本、用途、参考协议与系统接口、外部工具）见源码仓库
-根目录 OPEN_SOURCE.md：https://github.com/Doubledingyu/LabProtect/blob/main/OPEN_SOURCE.md
+根目录 OPEN_SOURCE.md：https://github.com/Doubledingyu/ClassProtect/blob/main/OPEN_SOURCE.md
 如对第三方组件许可有疑问，请查阅对应项目官方发布的许可证文本，或联系开发者。

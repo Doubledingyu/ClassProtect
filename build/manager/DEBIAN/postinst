@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# 机房还原管理端 安装后脚本：建数据目录、授权给实际用户、刷新菜单、创建桌面图标
+# 课堂管理端 安装后脚本：建数据目录、授权给实际用户、刷新菜单、创建桌面图标
 set -e
 
 PKG=/opt/labprotect-manager
@@ -39,9 +39,9 @@ fi
 cat > /usr/share/applications/labprotect-manager.desktop <<EOF2
 [Desktop Entry]
 Type=Application
-Name=机房还原管理端
-Name[zh_CN]=机房还原管理端
-Comment=机房系统还原与教学管控
+Name=课堂管理端
+Name[zh_CN]=课堂管理端
+Comment=课堂管理系统与教学管控
 Exec=$PKG/start-manager.sh
 Path=$PKG
 Icon=labprotect
@@ -81,7 +81,7 @@ fi
 cat > /usr/share/applications/labprotect-manager-help.desktop <<'HELPEOF'
 [Desktop Entry]
 Type=Application
-Name=机房还原管理端 使用手册
+Name=课堂管理端 使用手册
 Comment=本机离线帮助（断网可查）
 Exec=xdg-open /usr/share/labprotect-manager/help/index.html
 Icon=labprotect
@@ -114,17 +114,17 @@ if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
   UHOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
   for DESK in "$UHOME/桌面" "$UHOME/Desktop"; do
     [ -d "$DESK" ] || continue
-    cp -f /usr/share/applications/labprotect-manager.desktop "$DESK/机房还原管理端.desktop" 2>/dev/null || continue
-    chown "$TARGET_USER" "$DESK/机房还原管理端.desktop" 2>/dev/null || true
-    chmod 755 "$DESK/机房还原管理端.desktop" 2>/dev/null || true
+    cp -f /usr/share/applications/labprotect-manager.desktop "$DESK/课堂管理端.desktop" 2>/dev/null || continue
+    chown "$TARGET_USER" "$DESK/课堂管理端.desktop" 2>/dev/null || true
+    chmod 755 "$DESK/课堂管理端.desktop" 2>/dev/null || true
     su -s /bin/sh "$TARGET_USER" -c \
-      "gio set '$DESK/机房还原管理端.desktop' metadata::trusted true" >/dev/null 2>&1 || true
+      "gio set '$DESK/课堂管理端.desktop' metadata::trusted true" >/dev/null 2>&1 || true
   done
 fi
 
 echo "----------------------------------------------------------------"
 echo " 管理端安装完成"
-echo " 打开方式：桌面「机房还原管理端」图标，或开始菜单搜索「机房还原管理端」"
+echo " 打开方式：桌面「课堂管理端」图标，或开始菜单搜索「课堂管理端」"
 echo " 命令行  ：labprotect-manager"
 echo " 首次使用：打开管理端进入初始化向导（阅读并同意软件保护协议 → 设置管理员账号密码 → 创建班级 → 部署学生机）"
 echo " 使用许可：使用本软件即表示同意《软件使用许可及免责协议》，首次打开管理端须阅读并勾选确认"
@@ -208,7 +208,7 @@ if [ -f /opt/labprotect-manager/inputcapd.py ]; then
   fi
   cat > /etc/systemd/system/labprotect-inputcap.service <<'ICEOF'
 [Unit]
-Description=LabProtect 教师机键鼠采集服务（Wayland 兼容）
+Description=ClassProtect 教师机键鼠采集服务（Wayland 兼容）
 After=graphical.target systemd-udevd.service
 
 [Service]

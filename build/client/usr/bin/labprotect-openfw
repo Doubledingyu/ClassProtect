@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 # ==============================================================
-#  机房还原 —— 防火墙放行工具（麒麟安全中心 KSC / firewalld / ufw 通吃）
+#  课堂管理系统 —— 防火墙放行工具（麒麟安全中心 KSC / firewalld / ufw 通吃）
 #
 #  背景：银河麒麟 V10 自带「麒麟安全中心」，它在 iptables 里插了一套
 #        KSC_PUBLIC_OUTPUT / KSC_PUBLIC_INPUT 之类的链，链末是 -j DROP。
@@ -117,7 +117,7 @@ rule_exists() {             # $1 链  $2 proto  $3 port
 
 # ---------- 检查 ----------
 do_check() {
-  say "机房还原 防火墙检查  $(date '+%Y-%m-%d %H:%M:%S')"
+  say "课堂管理系统 防火墙检查  $(date '+%Y-%m-%d %H:%M:%S')"
   say ""
   say "== 0. 本机端口监听（管理端必须看到 8600 在听） =="
   if command -v ss >/dev/null 2>&1; then
@@ -391,7 +391,7 @@ install_persist() {
   local self unit; self=$(readlink -f "$0"); unit=$(fw_unit)
   cat >"/etc/systemd/system/$unit" <<EOF
 [Unit]
-Description=机房还原 防火墙放行（对齐麒麟安全中心链）
+Description=课堂管理系统 防火墙放行（对齐麒麟安全中心链）
 After=network-online.target ksc-defender-init.service firewalld.service
 Wants=network-online.target
 

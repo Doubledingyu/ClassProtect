@@ -1,12 +1,12 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# LabProtect 1.0 通用安装入口
+# ClassProtect 1.0 通用安装入口
 set -e
 
 usage() {
   cat <<'EOF'
-LabProtect 1.0 机房还原/管理软件 安装器（银河麒麟 V10，ARM64/x86_64 通用）
+ClassProtect 1.0 课堂管理系统/管理软件 安装器（银河麒麟 V10，ARM64/x86_64 通用）
 
 直接双击本文件即可弹出图形安装窗口，不需要任何命令：
   - 如果双击后被当作文本打开（从 U 盘/共享目录拷贝后丢了执行权限）：
@@ -26,8 +26,8 @@ LabProtect 1.0 机房还原/管理软件 安装器（银河麒麟 V10，ARM64/x8
     之前装过另一端时安装器会自动替换（不用先手动卸载）。
   - 本包不携带离线依赖，直接使用麒麟系统源中的 python3/PyQt5/rsync 等依赖；
     缺 python3-pyqt5 时安装器会尝试自动从系统源补装。
-  - 管理端安装后运行“机房还原管理端”桌面图标，或在终端执行 start-manager.sh。
-  - 客户端安装后，在桌面双击“机房还原客户端配置”，填表即可完成设置，不需要输入命令。
+  - 管理端安装后运行“课堂管理端”桌面图标，或在终端执行 start-manager.sh。
+  - 客户端安装后，在桌面双击“课堂客户端配置”，填表即可完成设置，不需要输入命令。
 EOF
 }
 
@@ -89,7 +89,7 @@ menu_install() {
   local ans
   while :; do
     echo ""
-    echo "========== 机房还原 一键安装 =========="
+    echo "========== 课堂管理系统 一键安装 =========="
     echo "  1) 安装管理端（教师机）"
     echo "  2) 安装客户端（学生机）"
     echo "  3) 环境自检（不安装）"
@@ -112,7 +112,7 @@ if [ "$MODE" = "--menu" ] || [ "$MODE" = "menu" ]; then
   menu_install
 fi
 
-echo "== LabProtect 1.0 安装环境 =="
+echo "== ClassProtect 1.0 安装环境 =="
 echo "系统架构: $(uname -m)"
 echo "系统版本: $(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-unknown}" || echo unknown)"
 if [ "$(id -u)" -ne 0 ]; then
@@ -282,14 +282,14 @@ esac
 
 echo ""
 echo "======================================================"
-echo " LabProtect 1.0 安装完成"
+echo " ClassProtect 1.0 安装完成"
 if [ -f /etc/labprotect/initial-password ]; then
   echo ""
   echo " 管理员初始密码：$(cat /etc/labprotect/initial-password 2>/dev/null)"
   echo " 首次打开管理端时输入此密码，向导会要求阅读并同意《软件使用许可及免责协议》、设置新的管理员账号和密码并创建班级。"
   echo " 忘记密码可执行： sudo labprotect-manager --reset-password"
 fi
-echo " 管理端：点击桌面“机房还原管理端”或执行 /opt/labprotect-manager/start-manager.sh"
-echo " 客户端：桌面双击“机房还原客户端配置”，填管理端 IP/机房名/密码即可"
+echo " 管理端：点击桌面“课堂管理端”或执行 /opt/labprotect-manager/start-manager.sh"
+echo " 客户端：桌面双击“课堂客户端配置”，填管理端 IP/机房名/密码即可"
 echo " 环境自检：sudo /opt/labprotect-manager/check-env.py（若已安装）"
 echo "======================================================"

@@ -30,7 +30,7 @@ def normalize_server(s):
 
 
 def check_health(server, timeout=3.0):
-    """探测是否为机房还原管理端，返回 (ok, dict)。"""
+    """探测是否为课堂管理端，返回 (ok, dict)。"""
     server = normalize_server(server)
     if not server:
         return False, {"error": "请填写管理端地址"}
@@ -39,7 +39,7 @@ def check_health(server, timeout=3.0):
     except Exception as e:
         return False, {"error": "连不上管理端：%s" % e}
     if st != 200 or d.get("service") != SERVICE:
-        return False, {"error": "该地址不是机房还原管理端（HTTP %s）" % st}
+        return False, {"error": "该地址不是课堂管理端（HTTP %s）" % st}
     return True, d
 
 
@@ -250,13 +250,13 @@ def shortcut_paths():
         desk = os.path.join(home, "桌面")
     startup = os.path.join(os.environ.get("APPDATA", ""),
                            r"Microsoft\Windows\Start Menu\Programs\Startup")
-    return (os.path.join(desk, "LabProtect-Broadcast.lnk"),
-            os.path.join(desk, "LabProtect-Setup.lnk"),
-            os.path.join(startup, "LabProtect-Auto.lnk"))
+    return (os.path.join(desk, "ClassProtect-Broadcast.lnk"),
+            os.path.join(desk, "ClassProtect-Setup.lnk"),
+            os.path.join(startup, "ClassProtect-Auto.lnk"))
 
 
 def create_shortcuts():
-    """在桌面建 LabProtect-Broadcast / LabProtect-Setup 快捷方式，并设置开机自启。"""
+    """在桌面建 ClassProtect-Broadcast / ClassProtect-Setup 快捷方式，并设置开机自启。"""
     if not wc.IS_WIN:
         return False, "非 Windows 环境跳过"
     pyw = _pythonw()
@@ -275,9 +275,9 @@ function Make-Lnk($path, $target, $arguments, $wd, $desc) {
   $s.Description = $desc
   $s.Save()
 }
-Make-Lnk (Join-Path $desk 'LabProtect-Broadcast.lnk') %s %s %s '屏幕广播（机房还原）'
-Make-Lnk (Join-Path $desk 'LabProtect-Setup.lnk') %s %s %s '机房还原客户端配置'
-Make-Lnk (Join-Path $startup 'LabProtect-Auto.lnk') %s %s %s '机房还原客户端开机自启'
+Make-Lnk (Join-Path $desk 'ClassProtect-Broadcast.lnk') %s %s %s '屏幕广播（课堂管理系统）'
+Make-Lnk (Join-Path $desk 'ClassProtect-Setup.lnk') %s %s %s '课堂客户端配置'
+Make-Lnk (Join-Path $startup 'ClassProtect-Auto.lnk') %s %s %s '课堂客户端开机自启'
 Write-Output 'OK'
 ''' % (_ps_quote(pyw), _ps_quote(args_b), _ps_quote(wc.APP_DIR),
        _ps_quote(pyw), _ps_quote(args_s), _ps_quote(wc.APP_DIR),

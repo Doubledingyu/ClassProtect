@@ -50,7 +50,7 @@ class InteractWindow(QWidget):
             name += "（输入答案）"
         elif kind == "quiz" and self.mode == "demo":
             name += "（演示题）"
-        self.setWindowTitle("机房还原 - %s" % name)
+        self.setWindowTitle("课堂管理系统 - %s" % name)
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint | Qt.CustomizeWindowHint
                             | Qt.WindowTitleHint | Qt.WindowCloseButtonHint)
         self.setAttribute(Qt.WA_StyledBackground, True)

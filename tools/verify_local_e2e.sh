@@ -51,7 +51,7 @@ H=$(curl -s --noproxy '*' --max-time 3 "http://127.0.0.1:$MPORT/api/health")
 echo "    $H"
 # 期望版本不写死：从 build.sh 读，否则每升一版测试就误报一次
 EVER=$(grep -m1 '^VER=' "$ROOT/build.sh" 2>/dev/null | tr -d 'VER="' | tr -d "'[:space:]")
-[ -n "$EVER" ] || EVER=$(dpkg-deb -f "$(ls -1 "$ROOT"/dist/机房还原管理端_*_双击安装.deb 2>/dev/null | tail -1)" Version 2>/dev/null)
+[ -n "$EVER" ] || EVER=$(dpkg-deb -f "$(ls -1 "$ROOT"/dist/课堂管理端_*_双击安装.deb 2>/dev/null | tail -1)" Version 2>/dev/null)
 echo "$H" | grep -q "\"version\": \"$EVER\"" && ok "健康检查返回 $EVER（版本单一来源生效）" \
                                          || no "版本号不对：$H"
 

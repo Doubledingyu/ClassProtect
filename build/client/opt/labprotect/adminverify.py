@@ -3,7 +3,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 """
-机房还原客户端 - 卸载前密码验证
+课堂客户端 - 卸载前密码验证
 供 dpkg prerm / labprotect-uninstall / /opt/labprotect/uninstall.sh 共用。
 
 用法：

@@ -23,7 +23,7 @@ fi
 # 建议写在这里，否则还原点副本会把根分区撑满（现场 No space left on device）。
 if [ ! -f /etc/labprotect.exclude ]; then
   cat > /etc/labprotect.exclude <<'EXEOF'
-# 机房还原不备份/不还原/不追踪的目录（每行一个，相对系统根 /）
+# 课堂管理系统不备份/不还原/不追踪的目录（每行一个，相对系统根 /）
 # 例：/data/.ecoengine/vm
 EXEOF
   chmod 644 /etc/labprotect.exclude
@@ -114,7 +114,7 @@ SLEEPEOF
 mkdir -p /usr/lib/systemd/system-sleep
 cat > /usr/lib/systemd/system-sleep/labprotect-sleep <<'SLEEPSHEOF'
 #!/bin/sh
-# 机房还原：系统挂起/休眠前后通知管理端并开启鼠标/键盘/网络唤醒（不阻塞休眠）
+# 课堂管理系统：系统挂起/休眠前后通知管理端并开启鼠标/键盘/网络唤醒（不阻塞休眠）
 mkdir -p /run/labprotect 2>/dev/null || true
 case "$1" in
   pre)
@@ -232,7 +232,7 @@ systemctl start labprotect-agent.service >/dev/null 2>&1 || true
 cat > /usr/share/applications/labprotect-client-setup.desktop <<'SETUPEOF'
 [Desktop Entry]
 Type=Application
-Name=机房还原客户端配置
+Name=课堂客户端配置
 Comment=图形化设置管理端地址、机房名称和管理员密码
 Exec=/opt/labprotect/gui-start.sh setup
 Path=/opt/labprotect
@@ -247,7 +247,7 @@ chmod 644 /usr/share/applications/labprotect-client-setup.desktop 2>/dev/null ||
 cat > /usr/share/applications/labprotect-check.desktop <<'CHKEOF'
 [Desktop Entry]
 Type=Application
-Name=机房还原客户端自检
+Name=课堂客户端自检
 Comment=查看服务状态、配置、还原点与管理端连通性
 Exec=/opt/labprotect/gui-start.sh check
 Path=/opt/labprotect
@@ -282,7 +282,7 @@ if [ -f /opt/labprotect/assets/help/index.html ]; then
   cat > /usr/share/applications/labprotect-client-help.desktop <<'HELPEOF'
 [Desktop Entry]
 Type=Application
-Name=机房还原客户端 使用手册
+Name=课堂客户端 使用手册
 Comment=本机离线帮助（断网可查）
 Exec=xdg-open /opt/labprotect/assets/help/index.html
 Icon=labprotect
@@ -305,7 +305,7 @@ command -v update-desktop-database >/dev/null 2>&1 && \
 
 echo ""
 echo "======================================================"
-echo " 机房还原客户端（学生端）已安装完毕"
+echo " 课堂客户端（学生端）已安装完毕"
 echo ""
 echo " 【重要】下一步必须执行，否则本机不会出现在管理端："
 echo "   sudo labprotect-setup"
@@ -341,7 +341,7 @@ if [ ! -f /etc/labprotect.conf ]; then
   else
     /usr/bin/labprotect-setup --auto --quiet >>"$LOGF" 2>&1 </dev/null &
   fi
-  echo "LabProtect: 正在后台自动配置管理端地址，日志 $LOGF"
+  echo "ClassProtect: 正在后台自动配置管理端地址，日志 $LOGF"
 fi
 
 exit 0

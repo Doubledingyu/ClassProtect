@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 # ==============================================================
-#  机房还原 —— 学生机一键诊断（不需要安装，拷过去就能跑）
+#  课堂管理系统 —— 学生机一键诊断（不需要安装，拷过去就能跑）
 #
 #  用法（在学生机上）：
 #      sudo bash labprotect-diag.sh 2>&1 | tee /tmp/diag.txt
@@ -43,7 +43,7 @@ PORT_HINT="${2:-8600}"
 line() { echo "------------------------------------------------------------"; }
 head2() { echo; echo "== $* =="; }
 
-echo "机房还原 学生机诊断  $(date '+%Y-%m-%d %H:%M:%S')"
+echo "课堂管理系统 学生机诊断  $(date '+%Y-%m-%d %H:%M:%S')"
 echo "主机名: $(hostname)   系统: $(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME")"
 
 head2 "1. 本机网络"

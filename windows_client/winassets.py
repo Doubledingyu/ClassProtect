@@ -422,7 +422,7 @@ def collect_assets():
             open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION"),
                  "r", encoding="utf-8").read().strip()
             if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION"))
-            else "1.0.7")
+            else "1.0.8")
     except Exception as e:
         log("采集资产异常: %s" % e)
     return a

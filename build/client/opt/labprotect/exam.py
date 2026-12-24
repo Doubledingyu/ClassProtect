@@ -122,7 +122,7 @@ class ExamWindow(QWidget):
         self.left = max(10, int(seconds or 600))
         self.done = False
 
-        self.setWindowTitle("机房还原 - 答题卡：%s" % paper.get("title", "考试"))
+        self.setWindowTitle("课堂管理系统 - 答题卡：%s" % paper.get("title", "考试"))
         self.setWindowFlags(Qt.Window | Qt.WindowStaysOnTopHint)
         self.setStyleSheet("""
             QWidget { background:#FFFFFF; font-family:"Noto Sans CJK SC",sans-serif; }

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原系统 - Windows 教学一体机客户端 Agent（1.0.7）。
+"""课堂管理系统系统 - Windows 教学一体机客户端 Agent（1.0.8）。
 
 功能（与手册 2.3 一致）：
   - 自动注册/心跳接入管理端（按 token 识别本机）；
@@ -71,7 +71,7 @@ def acquire_single_instance():
     if wc.IS_WIN:
         try:
             import ctypes
-            h = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\LabProtectWinAgent")
+            h = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\ClassProtectWinAgent")
             last_err = ctypes.windll.kernel32.GetLastError()
             if last_err == 183:  # ERROR_ALREADY_EXISTS
                 return False
@@ -932,7 +932,7 @@ def main_loop():
         if not wc.conf_valid(conf):
             if time.time() - warn_ts > 30:
                 warn_ts = time.time()
-                log("配置不完整（%s），请打开 LabProtect-Setup 完成配置" % wc.CONF_PATH)
+                log("配置不完整（%s），请打开 ClassProtect-Setup 完成配置" % wc.CONF_PATH)
             time.sleep(2.0)
             continue
         try:
@@ -991,7 +991,7 @@ def _shutdown(signum=None, frame=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="机房还原 Windows 教学一体机客户端")
+    ap = argparse.ArgumentParser(description="课堂管理系统 Windows 教学一体机客户端")
     ap.add_argument("--silent", action="store_true", help="后台静默运行（无控制台）")
     ap.add_argument("--version", action="store_true", help="显示版本")
     args = ap.parse_args(argv)
@@ -1004,7 +1004,7 @@ def main(argv=None):
         log("已有客户端在运行，本次启动退出")
         return 0
     wc.write_pid_file(wc.LOCK_FILE, os.getpid())
-    log("机房还原 Windows 一体机客户端已启动  version=%s  conf=%s" %
+    log("课堂管理系统 Windows 一体机客户端已启动  version=%s  conf=%s" %
         (wc.app_version(), wc.CONF_PATH))
     try:
         signal.signal(signal.SIGINT, _shutdown)

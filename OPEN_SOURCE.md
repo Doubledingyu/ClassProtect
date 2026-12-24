@@ -1,9 +1,9 @@
 # 开源说明与引用清单（OPEN_SOURCE）
 
-本文说明**机房还原管理系统（LabProtect）用到了哪些第三方组件、引用了哪些开放协议/接口、调用了哪些外部工具、哪些是自研代码**。随包给终端用户的精简声明为 `THIRD_PARTY_NOTICES.txt`，各许可证全文在 `licenses/`。
+本文说明**课堂管理系统（ClassProtect）用到了哪些第三方组件、引用了哪些开放协议/接口、调用了哪些外部工具、哪些是自研代码**。随包给终端用户的精简声明为 `THIRD_PARTY_NOTICES.txt`，各许可证全文在 `licenses/`。
 
 - 本软件许可：**GPL-3.0-only**（见根目录 `LICENSE` 与 `licenses/GPL-3.0.txt`），版权归开发者 **吴丁丁** 所有。
-- 源码仓库：<https://github.com/Doubledingyu/LabProtect>（Release 附完整源码包）
+- 源码仓库：<https://github.com/Doubledingyu/ClassProtect>（Release 附完整源码包）
 - 联系方式：吴丁丁 · 电话/微信 13080232879（微信同号）· 邮箱 491261694@qq.com
 
 ---
@@ -87,6 +87,6 @@
 - 本软件：GPL-3.0-only，全文见 `LICENSE` 与 `licenses/GPL-3.0.txt`。
 - 第三方许可证全文：`licenses/`（GPL-3.0、LGPL-2.1、LGPL-3.0、Apache-2.0、MPL-2.0、BSD-3-Clause、MIT、OFL-1.1、Python-3.8-LICENSE）。
 - 随包声明（管理端「设置 → 查看开源组件与许可声明」）：`THIRD_PARTY_NOTICES.txt`。
-- 完整对应源代码：<https://github.com/Doubledingyu/LabProtect>、Release 源码包，或按书面要求向开发者吴丁丁索取；第三方组件的源代码请从各项目官方发布渠道获取。
+- 完整对应源代码：<https://github.com/Doubledingyu/ClassProtect>、Release 源码包，或按书面要求向开发者吴丁丁索取；第三方组件的源代码请从各项目官方发布渠道获取。
 
 > 本文仅为开源组件归属与许可信息汇总，不构成法律意见。

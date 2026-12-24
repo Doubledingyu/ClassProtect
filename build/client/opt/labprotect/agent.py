@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 """
-机房系统还原系统 - 客户端 Agent 服务 v3
+课堂管理系统 - 客户端 Agent 服务 v3
 新增：锁屏/解锁、消息弹窗、远程关机/重启、USB存储管控、文件分发、分组、
       危险命令密码校验、监控截图、广播教学接收、上网控制、考试模式、
       IP配置、资产管理、多点还原、一步到位批量软件运维（装/更新/卸载自动保存还原点）、
@@ -1432,7 +1432,7 @@ def software_deploy(payload, server):
 
     整条流程在单个命令线程内串行完成，避免多条命令并发导致顺序错乱；
     重建还原点后，本次改动成为新的开机基线，重启不会被还原清掉 —— 解决
-    “冻结状态下装软件重启就没了”的机房还原特有问题。
+    “冻结状态下装软件重启就没了”的课堂管理系统特有问题。
     """
     op = payload.get("op", "")
     steps = []
@@ -5569,7 +5569,7 @@ def main_loop():
     server = conf.get("server") or ""
     token = get_token()
     room = conf.get("room", "未分组")
-    print(f"[agent] 机房还原客户端已启动  server={server}  room={room}", flush=True)
+    print(f"[agent] 课堂客户端已启动  server={server}  room={room}", flush=True)
     # 清理上次遗留的键鼠锁定（禁用键鼠/键鼠同步），避免“客户端一启动鼠标就用不了”
     release_stale_input_state()
     # 进程启动说明系统是醒着的：清掉可能残留的休眠标记（/run 正常开机也会清空）

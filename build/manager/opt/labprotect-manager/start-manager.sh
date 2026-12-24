@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-# 机房还原管理端启动器（银河麒麟 V10 / 国产 Linux 通用）
+# 课堂管理端启动器（银河麒麟 V10 / 国产 Linux 通用）
 #
 # 设计要点：
 # 1) 不用 pkexec / sudo 启动图形窗口。Wayland 下 root 连不上用户图形会话，
@@ -35,8 +35,8 @@ PYEOF
   fi
   # 最后兜底：英文，避免中文乱码
   if command -v xmessage >/dev/null 2>&1; then
-    xmessage -center -title "LabProtect Manager" \
-      "LabProtect Manager needs attention. See log: $LOG" 2>/dev/null
+    xmessage -center -title "ClassProtect Manager" \
+      "ClassProtect Manager needs attention. See log: $LOG" 2>/dev/null
   fi
   echo "[$t] $b" >&2
 }
@@ -152,11 +152,11 @@ LOG="$DATA_DIR/labprotect-manager.log"
 
 
 if [ -z "$PY" ]; then
-  notify "机房还原管理端 - 缺少运行组件" \
+  notify "课堂管理端 - 缺少运行组件" \
 "没有找到可用的图形组件（包内自带运行时与系统 PyQt5 都不可用）。
 
 可能是安装包不完整，建议重装管理端：
-    sudo dpkg -i 机房还原管理端_*_双击安装.deb
+    sudo dpkg -i 课堂管理端_*_双击安装.deb
 
 若要用系统组件，可执行：
     sudo apt install -y python3-pyqt5 python3-requests
@@ -262,7 +262,7 @@ PYEOF
 
 activate_window() {
   command -v wmctrl >/dev/null 2>&1 || return 1
-  wmctrl -a "机房系统还原管理端" >/dev/null 2>&1 && return 0
+  wmctrl -a "课堂管理端" >/dev/null 2>&1 && return 0
   wmctrl -a "机房" >/dev/null 2>&1 && return 0
   return 1
 }
@@ -380,7 +380,7 @@ if port_in_use; then
     echo "$(date '+%F %T') 端口被残留进程占用，正在清理" >> "$LOG"
     kill_stale
     if port_in_use; then
-      notify "机房还原管理端 - 启动失败" \
+      notify "课堂管理端 - 启动失败" \
 "旧的进程仍然占用 $PORT 端口，无法自动清理。
 
 请在终端执行：
@@ -389,7 +389,7 @@ if port_in_use; then
       exit 1
     fi
   else
-    notify "机房还原管理端 - 端口被占用" \
+    notify "课堂管理端 - 端口被占用" \
 "端口 $PORT 已被其他程序占用，管理端无法启动。
 
 排查方法：在终端执行
@@ -406,7 +406,7 @@ rc=$?
 
 if [ $rc -ne 0 ]; then
   TAIL="$(tail -n 20 "$LOG" 2>/dev/null)"
-  notify "机房还原管理端 - 启动失败（退出码 $rc）" \
+  notify "课堂管理端 - 启动失败（退出码 $rc）" \
 "程序未能正常启动，最后几行日志：
 $TAIL
 

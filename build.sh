@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 # ==============================================================
-#  机房还原 —— 构建脚本
+#  课堂管理系统 —— 构建脚本
 #
 #  ./build.sh all        构建两个 deb
 #  ./build.sh client     只构建客户端
@@ -14,16 +14,16 @@
 # ==============================================================
 set -euo pipefail
 
-VER="1.0.7"
+VER="1.0.8"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 DIST="$ROOT/dist"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo arm64)"
 
 CTREE="$ROOT/build/client"
 MTREE="$ROOT/build/manager"
-CDEB="$DIST/机房还原客户端_${VER}_双击安装.deb"
-MDEB="$DIST/机房还原管理端_${VER}_双击安装.deb"
-RUN="$DIST/机房还原软件_${VER}_一键安装包.run"
+CDEB="$DIST/课堂客户端_${VER}_双击安装.deb"
+MDEB="$DIST/课堂管理端_${VER}_双击安装.deb"
+RUN="$DIST/课堂管理系统_${VER}_一键安装包.run"
 
 ok()   { printf '  [OK] %s\n' "$*"; }
 fail() { printf '  [FAIL] %s\n' "$*"; }
@@ -178,6 +178,7 @@ verify() {
     /usr/bin/python3 "$ROOT/tools/verify_wallselect105.py" >/tmp/lp_wall105.log 2>&1 && ok "1.0.5（监控视图勾选交互：单击卡片单选/再点取消、Ctrl 加选减选、Shift 连选、点空白取消全部、拖动框选/Ctrl 追加、机器名与小方框可用、全选按钮保留）全部通过" || { fail "1.0.5 监控视图勾选交互自检未通过，详见 /tmp/lp_wall105.log"; tail -40 /tmp/lp_wall105.log; exit 1; }
     /usr/bin/python3 "$ROOT/tools/verify_barnopop106.py" >/tmp/lp_barnopop106.log 2>&1 && ok "1.0.6（顶部悬浮栏命令不再弹出主窗口：主窗口收起到悬浮条后点文件分发/文件收集/发消息/打开网页/键鼠同步/锁屏/关机等只执行命令或弹独立小窗，不再 _ensure_main；点名称/已选台数/空白也不弹；仅「返回监控视图」、顶部细黑条、右键「打开主窗口」调起主窗口）全部通过" || { fail "1.0.6 悬浮栏不弹主窗口自检未通过，详见 /tmp/lp_barnopop106.log"; tail -40 /tmp/lp_barnopop106.log; exit 1; }
     /usr/bin/python3 "$ROOT/tools/verify_synctarget107.py" >/tmp/lp_synctarget107.log 2>&1 && ok "1.0.7（键鼠同步目标跟随当前勾选：面板显示中且未同步时每拍自动跟随全选/改选/取消，点开始前再拉一次，未勾选拒绝且不退回整房；同步中目标固定；悬浮栏打开时独立呈现不弹主窗口）全部通过" || { fail "1.0.7 键鼠同步目标跟随勾选自检未通过，详见 /tmp/lp_synctarget107.log"; tail -40 /tmp/lp_synctarget107.log; exit 1; }
+    /usr/bin/python3 "$ROOT/tools/verify_rename108.py" >/tmp/lp_rename108.log 2>&1 && ok "1.0.8（软件更名为「课堂管理系统 / ClassProtect」：界面标题、关于/向导/免责声明、学生端悬浮栏、安装包与向导、Windows 客户端、README/手册/开源说明/Release 文件名统一切换；桌面保存目录改为「课堂管理系统」并自动迁移旧「机房还原」目录；内部服务名/路径/命令保持 labprotect 兼容）全部通过" || { fail "1.0.8 更名自检未通过，详见 /tmp/lp_rename108.log"; tail -40 /tmp/lp_rename108.log; exit 1; }
     /usr/bin/python3 "$ROOT/tools/verify_opensource125.py" >/tmp/lp_open125.log 2>&1 && ok "3.1.125~3.1.127（GPL-3.0 开源发布 + 开发者联系方式：根 LICENSE（版权人吴丁丁/电话微信 13080232879/邮箱 491261694@qq.com + GPL-3.0 全文）与源码 SPDX 头、README、两端包内 LICENSE/THIRD_PARTY_NOTICES.txt/licenses/ 全文、协议为 GPL-3.0 开源版并含第三方组件说明、源码获取与开发者联系方式、设置页可查看协议与开源组件许可声明）全部通过" || { fail "3.1.125 开源组件许可自检未通过，详见 /tmp/lp_open125.log"; tail -40 /tmp/lp_open125.log; exit 1; }
     /usr/bin/python3 "$ROOT/tools/verify_uifix105.py" >/tmp/lp_uifix105.log 2>&1 && ok "3.1.107（教师端顶部悬浮栏同样：鼠标不在时收起成细黑条、移到黑条上向下展开；学生端细黑条/弹窗宽限/关机放行/图标）全部通过" || { fail "3.1.107 教师端细黑条自检未通过，详见 /tmp/lp_uifix105.log"; tail -40 /tmp/lp_uifix105.log; exit 1; }
     /usr/bin/python3 "$ROOT/tools/verify_input_safety.py" >/tmp/lp_insafe.log 2>&1 && ok "键鼠锁定安全（管理端失联自动解锁/指令落盘防重放/旧指令过期/解锁兜底）全部通过" || { fail "键鼠锁定安全自检未通过，详见 /tmp/lp_insafe.log"; tail -30 /tmp/lp_insafe.log; exit 1; }

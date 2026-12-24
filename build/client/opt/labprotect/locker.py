@@ -19,7 +19,7 @@ class Locker(QWidget):
             text = ("老师正在讲授\n\n请抬头看屏幕或黑板"
                     if black else "🔒 本机已被教师锁定\n\n请等待教师解除锁定")
         self.text = text
-        self.setWindowTitle("机房还原")
+        self.setWindowTitle("课堂管理系统")
         # 绕过窗口管理器：锁屏/黑屏不出现任务栏/概览，也不能被切换器切走
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
                             | Qt.X11BypassWindowManagerHint)

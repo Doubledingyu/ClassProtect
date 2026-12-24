@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""LabProtect 运行环境自检：银河麒麟 ARM64/x86_64 兼容检查"""
+"""ClassProtect 运行环境自检：银河麒麟 ARM64/x86_64 兼容检查"""
 import os
 import platform
 import shutil
@@ -19,7 +19,7 @@ REQUIRED = [
 
 
 def main():
-    print("== LabProtect 环境自检 ==")
+    print("== ClassProtect 环境自检 ==")
     print("系统 :", platform.platform())
     print("架构 :", platform.machine())
     ok = True

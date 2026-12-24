@@ -3,7 +3,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 """
-机房还原客户端 - 图形化卸载密码验证（供 GUI 包管理器调用）
+课堂客户端 - 图形化卸载密码验证（供 GUI 包管理器调用）
 密码校验通过后写入标记文件，使 prerm 不再重复询问。
 """
 import os
@@ -63,7 +63,7 @@ def ask_gui():
     except Exception:
         return None
     d = QDialog()
-    d.setWindowTitle("卸载机房还原客户端")
+    d.setWindowTitle("卸载课堂客户端")
     d.setMinimumWidth(420)
     v = QVBoxLayout(d)
     v.addWidget(QLabel("卸载将移除开机还原与教学管控功能。\n请输入管理密码确认："))

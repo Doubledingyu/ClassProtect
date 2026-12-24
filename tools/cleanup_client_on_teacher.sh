@@ -2,7 +2,7 @@
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
 # ==============================================================
-#  教师机（管理端）—— 彻底卸载「机房还原客户端」并清理残留
+#  教师机（管理端）—— 彻底卸载「课堂客户端」并清理残留
 #
 #  适用场景：教师机为了验证装过客户端（libprotect-client），后来发现
 #  在软件商店/终端里卸载不掉，或者卸完开始菜单还留着「客户端自检 /
@@ -31,7 +31,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "=============================================================="
-echo " 机房还原客户端（教师机残留）清理"
+echo " 课堂客户端（教师机残留）清理"
 echo "=============================================================="
 
 # ---------- 1. 结束可能卡住 dpkg 的验证进程 ----------
@@ -132,7 +132,7 @@ if [ "$HAS_MANAGER" = "1" ]; then
     cat > /usr/share/applications/labprotect-manager-help.desktop <<'HELPEOF'
 [Desktop Entry]
 Type=Application
-Name=机房还原管理端 使用手册
+Name=课堂管理端 使用手册
 Comment=本机离线帮助（断网可查）
 Exec=xdg-open /usr/share/labprotect-manager/help/index.html
 Icon=labprotect
@@ -157,8 +157,8 @@ HELPEOF
     cat > /usr/share/applications/labprotect-manager.desktop <<'MGRDESK'
 [Desktop Entry]
 Type=Application
-Name=机房还原管理端
-Comment=机房系统还原与教学管控
+Name=课堂管理端
+Comment=课堂管理系统（教学管控）
 Exec=/opt/labprotect-manager/start-manager.sh
 Path=/opt/labprotect-manager
 Icon=labprotect

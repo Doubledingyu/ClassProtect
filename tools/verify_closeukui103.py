@@ -102,10 +102,10 @@ def part_static():
     man = open(os.path.join(WIN, "使用说明.txt"), encoding="utf-8-sig").read()
     ok(("版本 %s" % ver) in man, "Windows 使用说明版本=%s" % ver)
 
-    md = open(os.path.join(DIST, "资料", "机房还原管理系统_使用手册.md"), encoding="utf-8").read()
+    md = open(os.path.join(DIST, "资料", "课堂管理系统_使用手册.md"), encoding="utf-8").read()
     ok(("**%s**" % ver) in md and "关闭软件" in md and "无反应" in md,
        "使用手册版本行已更新为 %s 并写明本次修复" % ver)
-    for hp in (os.path.join(ROOT, "dist", "资料", "机房还原管理系统_使用手册.html"),
+    for hp in (os.path.join(ROOT, "dist", "资料", "课堂管理系统_使用手册.html"),
                os.path.join(ROOT, "build", "client", "opt", "labprotect", "assets", "help", "index.html"),
                os.path.join(ROOT, "build", "manager", "opt", "labprotect-manager", "assets", "help", "index.html")):
         h = open(hp, encoding="utf-8").read() if os.path.isfile(hp) else ""

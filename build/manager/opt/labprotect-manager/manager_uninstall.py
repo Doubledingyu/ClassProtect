@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 吴丁丁
 # SPDX-License-Identifier: GPL-3.0-only
-"""机房还原管理端 - 受密码保护的卸载程序。
+"""课堂管理端 - 受密码保护的卸载程序。
 
 用法：
   sudo labprotect-manager-uninstall              # 输入管理端管理员密码后卸载（保留数据）
@@ -179,7 +179,7 @@ def main(argv=None):
         initpw = initial_password()
 
     if not verify_only:
-        print("== 机房还原管理端卸载 ==")
+        print("== 课堂管理端卸载 ==")
         print("该操作会移除教师机管理端（机房列表、作业、广播等管理功能）。")
         print("如只是升级/维护，请不要卸载。\n")
 
